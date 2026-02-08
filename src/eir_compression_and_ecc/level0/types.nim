@@ -9,13 +9,22 @@ type
   ## CompressionAlgorithm: supported compression backends.
   CompressionAlgorithm* = enum
     compNone,
-    compRle
+    compRle,
+    compDeepZip,
+    compGpZip,
+    compDeepZipSse2,
+    compDeepZipAvx2,
+    compGpZipSse2,
+    compGpZipAvx2
 
   ## EccAlgorithm: supported ECC backends.
   EccAlgorithm* = enum
     eccNone,
     eccParity,
-    eccHamming12_8
+    eccHamming12_8,
+    eccLdpcBitFlip,
+    eccLdpcBitFlipSse2,
+    eccLdpcBitFlipAvx2
 
   ## EccDecodeReport: ECC decode output details.
   ## ok: decode status.

@@ -14,7 +14,12 @@ task build, "Build the eir_compression_and_ecc module":
 task test, "Run eir_compression_and_ecc tests":
   exec "nim c -r tests\\test_parity.nim"
   exec "nim c -r tests\\test_hamming12_8.nim"
+  exec "nim c -r tests\\test_ldpc_bitflip.nim"
   exec "nim c -r tests\\test_rle.nim"
+  exec "nim c -r tests\\test_deepzip.nim"
+  exec "nim c -r tests\\test_gpzip.nim"
+  exec "nim c -r tests\\test_llbvc.nim"
+  exec "nim c -r tests\\test_simd_variants.nim"
   exec "nim c -r tests\\test_pipeline.nim"
 
 task autopush, "Add, commit, and push with message from progress.md":
