@@ -49,6 +49,11 @@ doAssert decSimd.ok
 nimble test
 ```
 
+## Paper references
+- See `docs/papers/README.md` for algorithm references and local PDF copies.
+- Open-access local PDFs are stored under `docs/papers/`.
+- GP-ZIP publisher PDF is referenced by DOI when an open-access mirror is unavailable.
+
 ## Conventions (Quick)
 - Keep modules layered and dependency-first.
 - Keep functions short and split nested logic into helper procs.
