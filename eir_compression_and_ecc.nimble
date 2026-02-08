@@ -1,0 +1,37 @@
+import std/[os, strutils]
+
+version       = "0.1.0"
+author        = "siriuslee69"
+description   = "Compression and ECC primitives for storage and transport pipelines."
+license       = "UNLICENSED"
+srcDir        = "src"
+bin           = @[]
+requires "nim >= 1.6.0"
+
+task build, "Build the eir_compression_and_ecc module":
+  exec "nim c --app:lib src\\eir_compression_and_ecc.nim"
+
+task test, "Run eir_compression_and_ecc tests":
+  exec "nim c -r tests\\test_parity.nim"
+  exec "nim c -r tests\\test_hamming12_8.nim"
+  exec "nim c -r tests\\test_rle.nim"
+  exec "nim c -r tests\\test_pipeline.nim"
+
+task autopush, "Add, commit, and push with message from progress.md":
+  let path = "progress.md"
+  var msg = ""
+  if fileExists(path):
+    let content = readFile(path)
+    for line in content.splitLines:
+      if line.startsWith("Commit Message:"):
+        msg = line["Commit Message:".len .. ^1].strip()
+        break
+  if msg.len == 0:
+    msg = "No specific commit message given."
+  exec "git add -A ."
+  let staged = gorge("git diff --cached --name-only").strip()
+  if staged.len == 0:
+    echo "No staged changes. Skipping commit."
+  else:
+    exec "git commit -m \"" & msg.replace("\"", "\\\"") & "\""
+  exec "git push"
