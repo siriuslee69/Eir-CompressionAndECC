@@ -21,3 +21,6 @@ bin/
 .DS_Store
 .vscode/
 .idea/
+nimble.develop
+nimble.paths
+nimbledeps
