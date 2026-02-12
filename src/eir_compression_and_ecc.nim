@@ -17,6 +17,9 @@ import ./eir_compression_and_ecc/gpzip/codec_simd as gpzip_codec_simd
 import ./eir_compression_and_ecc/llbvc/types as llbvc_types
 import ./eir_compression_and_ecc/llbvc/codec as llbvc_codec
 import ./eir_compression_and_ecc/llbvc/codec_simd as llbvc_codec_simd
+import ./eir_compression_and_ecc/psozip/types as psozip_types
+import ./eir_compression_and_ecc/psozip/codec as psozip_codec
+import ./eir_compression_and_ecc/psozip/codec_simd as psozip_codec_simd
 import ./eir_compression_and_ecc/level2/pipeline_ops
 
 export types
@@ -34,4 +37,7 @@ export gpzip_codec_simd
 export llbvc_types
 export llbvc_codec
 export llbvc_codec_simd
+export psozip_types
+export psozip_codec
+export psozip_codec_simd
 export pipeline_ops

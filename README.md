@@ -6,6 +6,7 @@ Lightweight compression and ECC helpers for Nim projects.
 - RLE compression (`compRle`)
 - DeepZip-style residual codec (`compDeepZip`)
 - GP-Zip-style predictor bank codec (`compGpZip`)
+- PSOZip bit-level predictive codecs: MBOnvPSO, MBnvPSO, MBOPSO
 - L-LBVC-style frame codec (keyframe + motion residual inter frames)
 - Parity protection (`eccParity`) for low-cost corruption detection
 - Hamming(12,8) (`eccHamming12_8`) for single-bit correction per byte
@@ -16,9 +17,12 @@ Lightweight compression and ECC helpers for Nim projects.
 - `src/eir_compression_and_ecc/level0/types.nim`: shared enums/results.
 - `src/eir_compression_and_ecc/level1/compression_rle.nim`: RLE codec.
 - `src/eir_compression_and_ecc/deepzip/codec.nim`: DeepZip-style codec.
-- `src/eir_compression_and_ecc/deepzip/codec_simd.nim`: DeepZip SSE2/AVX2 wrappers.
+- `src/eir_compression_and_ecc/deepzip/codec_simd.nim`: DeepZip SSE2/AVX2 implementations.
 - `src/eir_compression_and_ecc/gpzip/codec.nim`: GP-Zip-style codec.
-- `src/eir_compression_and_ecc/gpzip/codec_simd.nim`: GP-Zip SSE2/AVX2 wrappers.
+- `src/eir_compression_and_ecc/gpzip/codec_simd.nim`: GP-Zip SSE2/AVX2 implementations.
+- `src/eir_compression_and_ecc/psozip/types.nim`: PSO codec parameters/types.
+- `src/eir_compression_and_ecc/psozip/codec.nim`: scalar MBOnvPSO/MBnvPSO/MBOPSO codecs.
+- `src/eir_compression_and_ecc/psozip/codec_simd.nim`: SSE2/AVX2 PSO residual paths.
 - `src/eir_compression_and_ecc/llbvc/types.nim`: L-LBVC config/report types.
 - `src/eir_compression_and_ecc/llbvc/codec.nim`: L-LBVC scalar codec.
 - `src/eir_compression_and_ecc/llbvc/codec_simd.nim`: L-LBVC SSE2/AVX2 wrappers.
@@ -49,6 +53,21 @@ doAssert decSimd.ok
 nimble test
 ```
 
+Run PSO benchmark via Sigma-BenchAndEval:
+```bash
+nimble benchPsoSigma
+```
+AVX2-enabled benchmark:
+```bash
+nimble benchPsoSigmaAvx2
+```
+
+To enable AVX2 intrinsics in SIMD codec modules:
+```bash
+nim c -d:eirEnableAvx2 -r tests/test_simd_variants.nim
+```
+Without `-d:eirEnableAvx2`, AVX2 entrypoints compile and run with SSE2 fallback.
+
 ## Paper references
 - See `docs/papers/README.md` for algorithm references and local PDF copies.
 - Open-access local PDFs are stored under `docs/papers/`.
@@ -60,3 +79,86 @@ nimble test
 - Keep variable declarations at proc start.
 - Add tests for every important public function.
 - Keep repo coordination files under `valkyrie/`.
+
+## PSOZip Explained
+The PSOZip codecs (`MBOnvPSO`, `MBnvPSO`, `MBOPSO`) are transform-plus-compress codecs.
+They first make byte patterns simpler, then apply compression (`RLE` in this repo).
+
+Goal in practice:
+- Input bytes can look noisy.
+- PSO generates an `adjustment` byte stream.
+- Each input byte is XORed with its `adjustment` byte.
+- This produces an `adjustedIndividual` stream that often has simpler patterns, which compresses better.
+
+Quick byte-pattern example:
+```text
+rawIndividuals:
+10110010
+10110011
+10110010
+10110011
+
+adjustments:
+10110010
+10110010
+10110010
+10110010
+
+adjustedIndividuals = rawIndividual xor adjustment:
+00000000
+00000001
+00000000
+00000001
+```
+
+Short XOR example:
+```text
+rawIndividual = 11010110
+adjustment    = 11010010
+adjustedIndividual = 00000100
+```
+
+How each `adjustment` byte is generated (quick formulas):
+- `MBOnvPSO`:
+  - `w = ((not a2Mask) and p) or (a2Mask and g)`
+  - `v = (a1Mask and x) or ((not a1Mask) and w)`
+  - `x = (bMask and (not x)) or ((not bMask) and v)`
+  - Current `adjustment` is `x` (before next update step).
+- `MBnvPSO`:
+  - `guide = (guideMask and p) or ((not guideMask) and g)`
+  - `nextVelocity = (inertiaMask and v) or ((not inertiaMask) and (guide xor x))`
+  - `candidate = (velocityMask and (x xor nextVelocity)) or ((not velocityMask) and guide)`
+  - `x = (mutationMask and (not x)) or ((not mutationMask) and candidate)`
+  - Current `adjustment` is `x`.
+- `MBOPSO`:
+  - `guide = ((not guideMask) and p) or (guideMask and g)`
+  - `blendedGuide = (oppositeMask and (not guide)) or ((not oppositeMask) and guide)`
+  - `candidate = (keepMask and x) or ((not keepMask) and blendedGuide)`
+  - `x = (jumpMask and (candidate xor g)) or ((not jumpMask) and candidate)`
+  - Current `adjustment` is `x`.
+
+About `global best` (`g`) in this implementation:
+- It is not one selected winning vector from a multi-round optimizer.
+- It is a bitwise-majority guide built online from stream history.
+- For each bit position `k`:
+  - `ones[k]` counts how often bit `k` was `1`.
+  - `seen` counts total processed bytes.
+  - If `ones[k] >= seen/2`, then `g[k] = 1`, else `g[k] = 0`.
+  - Ties (`50%`) resolve to `1` because of `>=`.
+
+Quick majority example:
+```text
+bit lane k=2 observed: [1, 0, 1, 1]
+ones[2] = 3, seen = 4 => 3/4 >= 1/2 => g[2] = 1
+
+bit lane k=5 observed: [0, 0, 1, 0]
+ones[5] = 1, seen = 4 => 1/4 < 1/2 => g[5] = 0
+```
+
+About random values and seeds:
+- There is no true runtime random source in encode/decode.
+- Mask sampling uses deterministic PRNG state (`xorshift`) driven by a seed.
+- Encoder stores the seed in the payload header.
+- Decoder reads the same seed and regenerates the exact same masks in the same order.
+- This determinism is required so both sides produce identical `adjustment` sequences.
+- Seed strategy can be improved later (for example, selecting a seed by quick scoring, or deriving part of it from early bytes), but current behavior is fixed-seed plus header synchronization.

@@ -6,34 +6,41 @@ import ../level0/types
 import ../level1/compression_rle
 
 const
-  gpZipMagic: array[4, uint8] = [69'u8, 71'u8, 80'u8, 49'u8] ## "EGP1"
+  ## Four-byte marker at the start of every GP-Zip payload.
+  gpZipSignature: array[4, uint8] = [69'u8, 71'u8, 80'u8, 49'u8] ## "EGP1"
+  ## Number of bytes in one predictor-selection window.
   gpZipWindowBytes = 256
+  ## Number of candidate predictor programs evaluated per window.
   gpProgramCount = 8
 
-proc appendMagic(bs: var ByteSeq, magic: array[4, uint8]) =
+## Writes the fixed GP-Zip format signature to an output buffer.
+proc appendSignature(bs: var ByteSeq, signatureBytes: array[4, uint8]) =
   var
     i: int = 0
   i = 0
   while i < 4:
-    bs.add(magic[i])
+    bs.add(signatureBytes[i])
     i = i + 1
 
-proc hasMagic(bs: ByteSeq, magic: array[4, uint8]): bool =
+## Returns true when the input starts with the expected format signature.
+proc hasSignature(bs: ByteSeq, signatureBytes: array[4, uint8]): bool =
   var
     i: int = 0
   if bs.len < 4:
     return false
   i = 0
   while i < 4:
-    if bs[i] != magic[i]:
+    if bs[i] != signatureBytes[i]:
       return false
     i = i + 1
   result = true
 
+## Appends a 16-bit unsigned integer in little-endian byte order.
 proc appendU16Le(bs: var ByteSeq, v: uint16) =
   bs.add(uint8(v and 0xff'u16))
   bs.add(uint8((v shr 8) and 0xff'u16))
 
+## Reads a 16-bit unsigned integer in little-endian byte order.
 proc readU16Le(bs: ByteSeq, o: int): uint16 =
   var
     v: uint16 = 0'u16
@@ -41,12 +48,14 @@ proc readU16Le(bs: ByteSeq, o: int): uint16 =
   v = v or (uint16(bs[o + 1]) shl 8)
   result = v
 
+## Appends a 32-bit unsigned integer in little-endian byte order.
 proc appendU32Le(bs: var ByteSeq, v: uint32) =
   bs.add(uint8(v and 0xff'u32))
   bs.add(uint8((v shr 8) and 0xff'u32))
   bs.add(uint8((v shr 16) and 0xff'u32))
   bs.add(uint8((v shr 24) and 0xff'u32))
 
+## Reads a 32-bit unsigned integer in little-endian byte order.
 proc readU32Le(bs: ByteSeq, o: int): uint32 =
   var
     v: uint32 = 0'u32
@@ -56,6 +65,7 @@ proc readU32Le(bs: ByteSeq, o: int): uint32 =
   v = v or (uint32(bs[o + 3]) shl 24)
   result = v
 
+## Appends a 64-bit unsigned integer in little-endian byte order.
 proc appendU64Le(bs: var ByteSeq, v: uint64) =
   var
     i: int = 0
@@ -64,6 +74,7 @@ proc appendU64Le(bs: var ByteSeq, v: uint64) =
     bs.add(uint8((v shr (i * 8)) and 0xff'u64))
     i = i + 1
 
+## Reads a 64-bit unsigned integer in little-endian byte order.
 proc readU64Le(bs: ByteSeq, o: int): uint64 =
   var
     i: int = 0
@@ -74,9 +85,14 @@ proc readU64Le(bs: ByteSeq, o: int): uint64 =
     i = i + 1
   result = v
 
+## Wraps signed arithmetic back to one byte.
 proc wrapByte(v: int32): uint8 =
   result = uint8(v and 0xff'i32)
 
+## Executes one predictor program for one byte position.
+##
+## The program id selects one deterministic formula based on
+## a short history of prior decoded bytes.
 proc gpPredict(programId: int, p1: uint8, p2: uint8, p3: uint8, p4: uint8): uint8 =
   case programId
   of 0:
@@ -98,6 +114,9 @@ proc gpPredict(programId: int, p1: uint8, p2: uint8, p3: uint8, p4: uint8): uint
   else:
     result = p1 xor p4
 
+## Scores a residual byte. Lower residuals get higher scores.
+## This biases window selection toward predictors that produce
+## more compressible residual streams.
 proc residualScore(residual: uint8): int =
   if residual == 0'u8:
     return 6
@@ -107,6 +126,8 @@ proc residualScore(residual: uint8): int =
     return 1
   result = 0
 
+## Evaluates all predictor programs for one window and returns
+## the best program id for the current history context.
 proc chooseProgramForWindow(bs: ByteSeq, startIdx: int, stopIdx: int, p1: uint8, p2: uint8, p3: uint8, p4: uint8): int =
   var
     bestProgram: int = 0
@@ -145,7 +166,13 @@ proc chooseProgramForWindow(bs: ByteSeq, startIdx: int, stopIdx: int, p1: uint8,
     programId = programId + 1
   result = bestProgram
 
-## encodeGpZip: GP-style predictor-bank compression with RLE residuals.
+## Encodes input bytes using per-window predictor selection and RLE residuals.
+##
+## Steps:
+## 1. For each window, pick the best predictor id.
+## 2. Write residual bytes as XOR(actual, predicted).
+## 3. RLE-compress residual stream.
+## 4. Store signature + length + window metadata + program id table.
 proc encodeGpZip*(bs: ByteSeq): ByteSeq =
   var
     n: int = bs.len
@@ -190,14 +217,19 @@ proc encodeGpZip*(bs: ByteSeq): ByteSeq =
     w = w + 1
   packed = encodeRle(residual)
   result = @[]
-  appendMagic(result, gpZipMagic)
+  appendSignature(result, gpZipSignature)
   appendU64Le(result, uint64(n))
   appendU16Le(result, uint16(gpZipWindowBytes))
   appendU32Le(result, uint32(windowCount))
   result.add(programIds)
   result.add(packed)
 
-## decodeGpZip: reverse GP-style predictor-bank compression.
+## Decodes GP-Zip payload back to original bytes.
+##
+## Steps:
+## 1. Validate signature/header and metadata consistency.
+## 2. RLE-decode residual stream.
+## 3. Rebuild bytes using stored predictor id per window.
 proc decodeGpZip*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string] =
   var
     n: int = bs.len
@@ -223,8 +255,8 @@ proc decodeGpZip*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string] =
     b: uint8 = 0'u8
   if n < 18:
     return (false, outBs, "gpzip payload too short")
-  if not hasMagic(bs, gpZipMagic):
-    return (false, outBs, "gpzip invalid magic")
+  if not hasSignature(bs, gpZipSignature):
+    return (false, outBs, "gpzip invalid format signature")
   targetLen = int(readU64Le(bs, 4))
   windowSize = int(readU16Le(bs, 12))
   windowCount = int(readU32Le(bs, 14))

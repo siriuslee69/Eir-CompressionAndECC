@@ -6,7 +6,7 @@ description   = "Compression and ECC primitives for storage and transport pipeli
 license       = "UNLICENSED"
 srcDir        = "src"
 bin           = @[]
-requires "nim >= 1.6.0"
+requires "nim >= 1.6.0", "nimsimd >= 1.3.2"
 
 task build, "Build the eir_compression_and_ecc module":
   exec "nim c --app:lib src\\eir_compression_and_ecc.nim"
@@ -18,9 +18,16 @@ task test, "Run eir_compression_and_ecc tests":
   exec "nim c -r tests\\test_rle.nim"
   exec "nim c -r tests\\test_deepzip.nim"
   exec "nim c -r tests\\test_gpzip.nim"
+  exec "nim c -r tests\\test_psozip.nim"
   exec "nim c -r tests\\test_llbvc.nim"
   exec "nim c -r tests\\test_simd_variants.nim"
   exec "nim c -r tests\\test_pipeline.nim"
+
+task benchPsoSigma, "Run PSO codec benchmark using Sigma-BenchAndEval helpers":
+  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -r tests\\test_pso_bench_sigma.nim"
+
+task benchPsoSigmaAvx2, "Run PSO benchmark with AVX2 enabled":
+  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests\\test_pso_bench_sigma.nim"
 
 task autopush, "Add, commit, and push with message from progress.md":
   let path = "progress.md"

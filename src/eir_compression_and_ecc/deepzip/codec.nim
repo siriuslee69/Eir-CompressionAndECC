@@ -6,29 +6,34 @@ import ../level0/types
 import ../level1/compression_rle
 
 const
-  deepZipMagic: array[4, uint8] = [69'u8, 68'u8, 90'u8, 49'u8] ## "EDZ1"
+  ## Four-byte marker at the start of every DeepZip payload.
+  deepZipSignature: array[4, uint8] = [69'u8, 68'u8, 90'u8, 49'u8] ## "EDZ1"
+  ## Number of predictor state lanes used by this lightweight model.
   hiddenCount = 8
 
-proc appendMagic(bs: var ByteSeq, magic: array[4, uint8]) =
+## Writes the fixed DeepZip format signature to an output buffer.
+proc appendSignature(bs: var ByteSeq, signatureBytes: array[4, uint8]) =
   var
     i: int = 0
   i = 0
   while i < 4:
-    bs.add(magic[i])
+    bs.add(signatureBytes[i])
     i = i + 1
 
-proc hasMagic(bs: ByteSeq, magic: array[4, uint8]): bool =
+## Returns true when the input starts with the expected format signature.
+proc hasSignature(bs: ByteSeq, signatureBytes: array[4, uint8]): bool =
   var
     i: int = 0
   if bs.len < 4:
     return false
   i = 0
   while i < 4:
-    if bs[i] != magic[i]:
+    if bs[i] != signatureBytes[i]:
       return false
     i = i + 1
   result = true
 
+## Appends a 64-bit unsigned integer in little-endian byte order.
 proc appendU64Le(bs: var ByteSeq, v: uint64) =
   var
     i: int = 0
@@ -37,6 +42,7 @@ proc appendU64Le(bs: var ByteSeq, v: uint64) =
     bs.add(uint8((v shr (i * 8)) and 0xff'u64))
     i = i + 1
 
+## Reads a 64-bit unsigned integer in little-endian byte order.
 proc readU64Le(bs: ByteSeq, o: int): uint64 =
   var
     i: int = 0
@@ -47,6 +53,7 @@ proc readU64Le(bs: ByteSeq, o: int): uint64 =
     i = i + 1
   result = v
 
+## Clamps a signed 32-bit value to a closed range [lo, hi].
 proc clampI32(v: int32, lo: int32, hi: int32): int32 =
   if v < lo:
     return lo
@@ -54,6 +61,12 @@ proc clampI32(v: int32, lo: int32, hi: int32): int32 =
     return hi
   result = v
 
+## Predicts the next byte from four previous bytes and recurrent state.
+##
+## The model is intentionally small:
+## - fixed integer weights
+## - no floating-point math
+## - bounded recurrent activations
 proc predictByte(state: array[hiddenCount, int32], p1: uint8, p2: uint8, p3: uint8, p4: uint8): uint8 =
   const
     inWeights: array[hiddenCount, array[4, int32]] = [
@@ -91,6 +104,7 @@ proc predictByte(state: array[hiddenCount, int32], p1: uint8, p2: uint8, p3: uin
   pred = clampI32(pred, 0'i32, 255'i32)
   result = uint8(pred)
 
+## Updates recurrent state after one ground-truth byte is observed.
 proc updateState(state: var array[hiddenCount, int32], actual: uint8, p1: uint8, p2: uint8) =
   var
     i: int = 0
@@ -106,7 +120,13 @@ proc updateState(state: var array[hiddenCount, int32], actual: uint8, p1: uint8,
     state[i] = clampI32(blended, -1024'i32, 1023'i32)
     i = i + 1
 
-## encodeDeepZip: DeepZip-style compression with tiny neural residual coding.
+## Encodes input bytes with DeepZip predictor residuals + RLE packing.
+##
+## Steps:
+## 1. Predict each byte from short history.
+## 2. Store residual as XOR(actual, prediction).
+## 3. RLE-compress the residual stream.
+## 4. Prefix signature and original payload length.
 proc encodeDeepZip*(bs: ByteSeq): ByteSeq =
   var
     residual: ByteSeq = newSeq[uint8](bs.len)
@@ -132,11 +152,16 @@ proc encodeDeepZip*(bs: ByteSeq): ByteSeq =
     i = i + 1
   packed = encodeRle(residual)
   result = @[]
-  appendMagic(result, deepZipMagic)
+  appendSignature(result, deepZipSignature)
   appendU64Le(result, uint64(bs.len))
   result.add(packed)
 
-## decodeDeepZip: reverse DeepZip-style compression.
+## Decodes DeepZip payload back to original bytes.
+##
+## Steps:
+## 1. Validate signature and read target length.
+## 2. RLE-decode residual stream.
+## 3. Rebuild bytes via XOR(residual, prediction) while replaying state.
 proc decodeDeepZip*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string] =
   var
     targetLen: int = 0
@@ -153,8 +178,8 @@ proc decodeDeepZip*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string]
     b: uint8 = 0'u8
   if bs.len < 12:
     return (false, outBs, "deepzip payload too short")
-  if not hasMagic(bs, deepZipMagic):
-    return (false, outBs, "deepzip invalid magic")
+  if not hasSignature(bs, deepZipSignature):
+    return (false, outBs, "deepzip invalid format signature")
   targetLen = int(readU64Le(bs, 4))
   packed = bs[12 .. ^1]
   rleDecoded = decodeRle(packed)

@@ -21,7 +21,7 @@ suite "DeepZip":
     check dec.ok
     check dec.payload == bs
 
-  test "rejects invalid magic":
+  test "rejects invalid signature":
     var
       bs: ByteSeq = @[1'u8, 2'u8, 3'u8, 3'u8, 2'u8, 1'u8]
       enc: ByteSeq = @[]
