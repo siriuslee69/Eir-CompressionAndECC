@@ -3,6 +3,8 @@
 ## ---------------------------------------------
 
 import ../level0/types
+when defined(amd64) or defined(i386):
+  import simd_nexus/sequences/byte_streams
 
 proc appendU32Le(bs: var ByteSeq, v: uint32) =
   bs.add(uint8(v and 0xff'u32))
@@ -40,6 +42,70 @@ proc encodeRle*(bs: ByteSeq): ByteSeq =
     rs.add(b)
     i = i + runLen
   result = rs
+
+when defined(amd64) or defined(i386):
+  proc encodeRle*(bs: SseByteStream): ByteSeq =
+    ## bs: input SSE2 byte stream.
+    var
+      rs: ByteSeq = @[]
+      i: int = 0
+      n: int = bs.len
+      runLen: int = 0
+      b: uint8 = 0'u8
+      laneIndex: int = -1
+      laneBytes: array[sseByteLaneWidth, uint8]
+
+    proc getByteAt(idx: int): uint8 =
+      var
+        li: int = idx div sseByteLaneWidth
+        lo: int = idx mod sseByteLaneWidth
+      if li != laneIndex:
+        laneBytes = laneToBytes(bs.lanes[li])
+        laneIndex = li
+      result = laneBytes[lo]
+
+    appendU32Le(rs, uint32(n))
+    while i < n:
+      b = getByteAt(i)
+      runLen = 1
+      while i + runLen < n and runLen < 255 and getByteAt(i + runLen) == b:
+        runLen = runLen + 1
+      rs.add(uint8(runLen))
+      rs.add(b)
+      i = i + runLen
+    result = rs
+
+  when defined(eirEnableAvx2):
+    proc encodeRle*(bs: AvxByteStream): ByteSeq =
+      ## bs: input AVX2 byte stream.
+      var
+        rs: ByteSeq = @[]
+        i: int = 0
+        n: int = bs.len
+        runLen: int = 0
+        b: uint8 = 0'u8
+        laneIndex: int = -1
+        laneBytes: array[avxByteLaneWidth, uint8]
+
+      proc getByteAt(idx: int): uint8 =
+        var
+          li: int = idx div avxByteLaneWidth
+          lo: int = idx mod avxByteLaneWidth
+        if li != laneIndex:
+          laneBytes = laneToBytes(bs.lanes[li])
+          laneIndex = li
+        result = laneBytes[lo]
+
+      appendU32Le(rs, uint32(n))
+      while i < n:
+        b = getByteAt(i)
+        runLen = 1
+        while i + runLen < n and runLen < 255 and getByteAt(i + runLen) == b:
+          runLen = runLen + 1
+        rs.add(uint8(runLen))
+        rs.add(b)
+        i = i + runLen
+      result = rs
 
 ## decodeRle: decode RLE payload.
 ## bs: encoded bytes.

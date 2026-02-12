@@ -2,6 +2,12 @@
 ## MBOnvPSO Types <- config and state for no-velocity PSO variant
 ## -------------------------------------------------------------
 
+when defined(amd64) or defined(i386):
+  import nimsimd/sse2
+  when defined(eirEnableAvx2):
+    {.passC: "-mavx2".}
+    import nimsimd/avx2
+
 type
   ## MbOnvPsoConfig: MBOnvPSO parameters used by encoder/decoder.
   MbOnvPsoConfig* = object
@@ -33,6 +39,36 @@ type
     ones*: array[8, int]
     ## seen: number of processed individuals used to update `g`.
     seen*: int
+
+when defined(amd64) or defined(i386):
+  type
+    ## MbOnvStateSse: packed MBOnvPSO predictor state for 16 parallel byte lanes.
+    MbOnvStateSse* = object
+      ## x: current packed predictor positions.
+      x*: M128i
+      ## p: packed personal guides.
+      p*: M128i
+      ## g: packed global guides.
+      g*: M128i
+      ## ones: per-bit per-lane counters for majority aggregation.
+      ones*: array[8, array[16, uint16]]
+      ## seen: per-lane counters for processed individuals.
+      seen*: array[16, uint16]
+
+  when defined(eirEnableAvx2):
+    type
+      ## MbOnvStateAvx: packed MBOnvPSO predictor state for 32 parallel byte lanes.
+      MbOnvStateAvx* = object
+        ## x: current packed predictor positions.
+        x*: M256i
+        ## p: packed personal guides.
+        p*: M256i
+        ## g: packed global guides.
+        g*: M256i
+        ## ones: per-bit per-lane counters for majority aggregation.
+        ones*: array[8, array[32, int]]
+        ## seen: per-lane counters for processed individuals.
+        seen*: array[32, int]
 
 const
   ## mbOnvPsoDefaultConfig: defaults aligned with IEEE_SMC MBOnvPSO.

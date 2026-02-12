@@ -3,72 +3,54 @@
 ## -----------------------------------------------------------------
 
 import ../../level0/types
+import ../../level1/compression_rle
 import ./types
 import ./codec
 when defined(amd64) or defined(i386):
-  import nimsimd/sse2
-  when defined(eirEnableAvx2):
-    {.passC: "-mavx2".}
-    import nimsimd/avx2
+  import simd_nexus/sequences/byte_streams
 
-proc xorBytesSse2(a: ByteSeq, b: ByteSeq): ByteSeq =
-  ## a: first input stream.
-  ## b: second input stream.
-  ## Returns `a xor b` using SSE2 lanes where available.
-  var
-    n: int = min(a.len, b.len)
-    i: int = 0
-  result = newSeq[uint8](n)
-  when defined(amd64) or defined(i386):
-    while i + 15 < n:
-      mm_storeu_si128(
-        cast[pointer](unsafeAddr result[i]),
-        mm_xor_si128(
-          mm_loadu_si128(cast[pointer](unsafeAddr a[i])),
-          mm_loadu_si128(cast[pointer](unsafeAddr b[i]))
-        )
-      )
-      i = i + 16
-  while i < n:
-    result[i] = a[i] xor b[i]
-    i = i + 1
-
-proc xorBytesAvx2(a: ByteSeq, b: ByteSeq): ByteSeq =
-  ## a: first input stream.
-  ## b: second input stream.
-  ## Returns `a xor b` using AVX2 lanes when enabled.
-  when (defined(amd64) or defined(i386)) and defined(eirEnableAvx2):
+when not (defined(amd64) or defined(i386)):
+  proc xorScalarLocal(a: ByteSeq, b: ByteSeq): ByteSeq =
+    ## a: first scalar stream.
+    ## b: second scalar stream.
     var
       n: int = min(a.len, b.len)
       i: int = 0
     result = newSeq[uint8](n)
-    while i + 31 < n:
-      mm256_storeu_si256(
-        cast[pointer](unsafeAddr result[i]),
-        mm256_xor_si256(
-          mm256_loadu_si256(cast[pointer](unsafeAddr a[i])),
-          mm256_loadu_si256(cast[pointer](unsafeAddr b[i]))
-        )
-      )
-      i = i + 32
     while i < n:
       result[i] = a[i] xor b[i]
       i = i + 1
-  else:
-    result = xorBytesSse2(a, b)
 
 proc encodeMbOPsoWithBackend(bs: ByteSeq, cfg: MbOPsoConfig, useAvx2: bool): ByteSeq =
   ## bs: input bytes to encode.
   ## cfg: MBOPSO update parameters.
-  ## useAvx2: select AVX2 or SSE2 XOR adjustedIndividual backend.
+  ## useAvx2: select AVX2 or SSE2 packed-stream backend.
   var
     adjustments: ByteSeq = buildMbOAdjustments(bs, cfg)
-    adjustedIndividual: ByteSeq = @[]
-  if useAvx2:
-    adjustedIndividual = xorBytesAvx2(bs, adjustments)
+    packedAdjustedIndividual: ByteSeq = @[]
+  when defined(amd64) or defined(i386):
+    if useAvx2:
+      when defined(eirEnableAvx2):
+        var
+          rawStream: AvxByteStream = toAvxByteStream(bs)
+          adjustmentStream: AvxByteStream = toAvxByteStream(adjustments)
+          adjustedStream: AvxByteStream = xorByteStreams(rawStream, adjustmentStream)
+        packedAdjustedIndividual = encodeRle(adjustedStream)
+      else:
+        var
+          rawStream: SseByteStream = toSseByteStream(bs)
+          adjustmentStream: SseByteStream = toSseByteStream(adjustments)
+          adjustedStream: SseByteStream = xorByteStreams(rawStream, adjustmentStream)
+        packedAdjustedIndividual = encodeRle(adjustedStream)
+    else:
+      var
+        rawStream: SseByteStream = toSseByteStream(bs)
+        adjustmentStream: SseByteStream = toSseByteStream(adjustments)
+        adjustedStream: SseByteStream = xorByteStreams(rawStream, adjustmentStream)
+      packedAdjustedIndividual = encodeRle(adjustedStream)
   else:
-    adjustedIndividual = xorBytesSse2(bs, adjustments)
-  result = packMbOPayload(cfg, bs.len, adjustedIndividual)
+    packedAdjustedIndividual = encodeRle(xorScalarLocal(bs, adjustments))
+  result = packMbOPayloadPacked(cfg, bs.len, packedAdjustedIndividual)
 
 proc encodeMbOPsoSse2*(bs: ByteSeq,
     cfg: MbOPsoConfig = mbOPsoDefaultConfig): ByteSeq =

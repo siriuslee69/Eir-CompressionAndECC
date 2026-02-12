@@ -2,6 +2,12 @@
 ## MBnvPSO Types <- config and state for boolean PSO with velocity
 ## --------------------------------------------------------------
 
+when defined(amd64) or defined(i386):
+  import nimsimd/sse2
+  when defined(eirEnableAvx2):
+    {.passC: "-mavx2".}
+    import nimsimd/avx2
+
 type
   ## MbNvPsoConfig: MBnvPSO parameters used by encoder/decoder.
   MbNvPsoConfig* = object
@@ -35,6 +41,40 @@ type
     ones*: array[8, int]
     ## seen: number of processed individuals used to update `g`.
     seen*: int
+
+when defined(amd64) or defined(i386):
+  type
+    ## MbNvStateSse: packed MBnvPSO predictor state for 16 parallel byte lanes.
+    MbNvStateSse* = object
+      ## x: current packed predictor positions.
+      x*: M128i
+      ## p: packed personal guides.
+      p*: M128i
+      ## g: packed global guides.
+      g*: M128i
+      ## v: packed persistent boolean velocity vectors.
+      v*: M128i
+      ## ones: per-bit per-lane counters for majority aggregation.
+      ones*: array[8, array[16, int]]
+      ## seen: per-lane counters for processed individuals.
+      seen*: array[16, int]
+
+  when defined(eirEnableAvx2):
+    type
+      ## MbNvStateAvx: packed MBnvPSO predictor state for 32 parallel byte lanes.
+      MbNvStateAvx* = object
+        ## x: current packed predictor positions.
+        x*: M256i
+        ## p: packed personal guides.
+        p*: M256i
+        ## g: packed global guides.
+        g*: M256i
+        ## v: packed persistent boolean velocity vectors.
+        v*: M256i
+        ## ones: per-bit per-lane counters for majority aggregation.
+        ones*: array[8, array[32, int]]
+        ## seen: per-lane counters for processed individuals.
+        seen*: array[32, int]
 
 const
   ## mbNvPsoDefaultConfig: defaults for MBnvPSO bit update behavior.

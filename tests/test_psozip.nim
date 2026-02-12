@@ -35,7 +35,7 @@ suite "PSOZip":
     sse2Enc = encodeMbOnvPsoSse2(src)
     avx2Enc = encodeMbOnvPsoAvx2(src)
     check sse2Enc == scalarEnc
-    check avx2Enc == scalarEnc
+    check avx2Enc == sse2Enc
     d0 = decodeMbOnvPso(scalarEnc)
     d1 = decodeMbOnvPsoSse2(sse2Enc)
     d2 = decodeMbOnvPsoAvx2(avx2Enc)

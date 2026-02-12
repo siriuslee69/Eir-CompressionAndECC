@@ -5,6 +5,12 @@
 import ../../level0/types
 import ../../level1/compression_rle
 import ./types
+when defined(amd64) or defined(i386):
+  import simd_nexus/sequences/byte_streams
+  import nimsimd/sse2
+  when defined(eirEnableAvx2):
+    {.passC: "-mavx2".}
+    import nimsimd/avx2
 
 const
   ## mbOPsoSignature: payload signature tag for MBOPSO packets.
@@ -124,6 +130,202 @@ proc lerpProb(a: float64, b: float64, i: int, n: int): float64 =
   t = float64(i) / float64(n - 1)
   result = a + (b - a) * t
 
+when defined(amd64) or defined(i386):
+  proc loadMask16(r: var MbORng, p: float64): M128i =
+    ## r: mutable rng state.
+    ## p: probability for each lane byte mask.
+    var
+      t: array[16, uint8]
+      lane: int = 0
+    while lane < 16:
+      t[lane] = randomMaskByProb(r, p)
+      lane = lane + 1
+    result = mm_loadu_si128(cast[pointer](unsafeAddr t[0]))
+
+  proc loadLerpMask16(r: var MbORng, a: float64, b: float64,
+      baseIndex: int, n: int): M128i =
+    ## r: mutable rng state.
+    ## a: start probability.
+    ## b: stop probability.
+    ## baseIndex: first logical byte index represented by this SIMD lane.
+    ## n: total stream length.
+    var
+      t: array[16, uint8]
+      lane: int = 0
+      idx: int = 0
+      p: float64 = 0.0
+    while lane < 16:
+      idx = baseIndex + lane
+      if idx < n:
+        p = lerpProb(a, b, idx, n)
+      elif n > 0:
+        p = lerpProb(a, b, n - 1, n)
+      else:
+        p = a
+      t[lane] = randomMaskByProb(r, p)
+      lane = lane + 1
+    result = mm_loadu_si128(cast[pointer](unsafeAddr t[0]))
+
+  proc updateGlobalSse(s: var MbOStateSse, rawLane: M128i) =
+    ## s: mutable SSE predictor state.
+    ## rawLane: packed reconstructed bytes for the current step.
+    var
+      rawBytes: array[16, uint8] = laneToBytes(rawLane)
+      gBytes: array[16, uint8] = laneToBytes(s.g)
+      lane: int = 0
+      bit: int = 0
+      bitMask: uint8 = 0'u8
+      half: int = 0
+    while lane < 16:
+      s.seen[lane] = s.seen[lane] + 1
+      half = (s.seen[lane] + 1) div 2
+      bit = 0
+      while bit < 8:
+        bitMask = uint8(1'u8 shl bit)
+        if (rawBytes[lane] and bitMask) != 0'u8:
+          s.ones[bit][lane] = s.ones[bit][lane] + 1
+        if s.ones[bit][lane] >= half:
+          gBytes[lane] = gBytes[lane] or bitMask
+        else:
+          gBytes[lane] = gBytes[lane] and (not bitMask)
+        bit = bit + 1
+      lane = lane + 1
+    s.g = mm_loadu_si128(cast[pointer](unsafeAddr gBytes[0]))
+
+  proc advanceStateSse(s: var MbOStateSse, rawLane: M128i, laneIndex: int,
+      n: int, cfg: MbOPsoConfig, r: var MbORng) =
+    ## s: mutable SSE predictor state.
+    ## rawLane: packed reconstructed bytes for the current step.
+    ## laneIndex: packed lane index in the byte stream.
+    ## n: total stream length.
+    ## cfg: MBOPSO update parameters.
+    ## r: mutable rng state.
+    let
+      baseIndex = laneIndex * sseByteLaneWidth
+      keepMask = loadLerpMask16(r, cfg.alphaStart, cfg.alphaStop, baseIndex, n)
+      guideMask = loadMask16(r, cfg.alpha2)
+      oppositeMask = loadMask16(r, cfg.opposite)
+      jumpMask = loadMask16(r, cfg.beta)
+      guide = mm_or_si128(
+        mm_andnot_si128(guideMask, s.p),
+        mm_and_si128(guideMask, s.g)
+      )
+      allOnes = mm_set1_epi8(-1'i8)
+      oppositeGuide = mm_xor_si128(guide, allOnes)
+      blendedGuide = mm_or_si128(
+        mm_and_si128(oppositeMask, oppositeGuide),
+        mm_andnot_si128(oppositeMask, guide)
+      )
+      candidate = mm_or_si128(
+        mm_and_si128(keepMask, s.x),
+        mm_andnot_si128(keepMask, blendedGuide)
+      )
+      jump = mm_xor_si128(candidate, s.g)
+    s.x = mm_or_si128(
+      mm_and_si128(jumpMask, jump),
+      mm_andnot_si128(jumpMask, candidate)
+    )
+    s.p = rawLane
+    updateGlobalSse(s, rawLane)
+
+  when defined(eirEnableAvx2):
+    proc loadMask32(r: var MbORng, p: float64): M256i =
+      ## r: mutable rng state.
+      ## p: probability for each lane byte mask.
+      var
+        t: array[32, uint8]
+        lane: int = 0
+      while lane < 32:
+        t[lane] = randomMaskByProb(r, p)
+        lane = lane + 1
+      result = mm256_loadu_si256(cast[pointer](unsafeAddr t[0]))
+
+    proc loadLerpMask32(r: var MbORng, a: float64, b: float64,
+        baseIndex: int, n: int): M256i =
+      ## r: mutable rng state.
+      ## a: start probability.
+      ## b: stop probability.
+      ## baseIndex: first logical byte index represented by this SIMD lane.
+      ## n: total stream length.
+      var
+        t: array[32, uint8]
+        lane: int = 0
+        idx: int = 0
+        p: float64 = 0.0
+      while lane < 32:
+        idx = baseIndex + lane
+        if idx < n:
+          p = lerpProb(a, b, idx, n)
+        elif n > 0:
+          p = lerpProb(a, b, n - 1, n)
+        else:
+          p = a
+        t[lane] = randomMaskByProb(r, p)
+        lane = lane + 1
+      result = mm256_loadu_si256(cast[pointer](unsafeAddr t[0]))
+
+    proc updateGlobalAvx(s: var MbOStateAvx, rawLane: M256i) =
+      ## s: mutable AVX predictor state.
+      ## rawLane: packed reconstructed bytes for the current step.
+      var
+        rawBytes: array[32, uint8] = laneToBytes(rawLane)
+        gBytes: array[32, uint8] = laneToBytes(s.g)
+        lane: int = 0
+        bit: int = 0
+        bitMask: uint8 = 0'u8
+        half: int = 0
+      while lane < 32:
+        s.seen[lane] = s.seen[lane] + 1
+        half = (s.seen[lane] + 1) div 2
+        bit = 0
+        while bit < 8:
+          bitMask = uint8(1'u8 shl bit)
+          if (rawBytes[lane] and bitMask) != 0'u8:
+            s.ones[bit][lane] = s.ones[bit][lane] + 1
+          if s.ones[bit][lane] >= half:
+            gBytes[lane] = gBytes[lane] or bitMask
+          else:
+            gBytes[lane] = gBytes[lane] and (not bitMask)
+          bit = bit + 1
+        lane = lane + 1
+      s.g = mm256_loadu_si256(cast[pointer](unsafeAddr gBytes[0]))
+
+    proc advanceStateAvx(s: var MbOStateAvx, rawLane: M256i, laneIndex: int,
+        n: int, cfg: MbOPsoConfig, r: var MbORng) =
+      ## s: mutable AVX predictor state.
+      ## rawLane: packed reconstructed bytes for the current step.
+      ## laneIndex: packed lane index in the byte stream.
+      ## n: total stream length.
+      ## cfg: MBOPSO update parameters.
+      ## r: mutable rng state.
+      let
+        baseIndex = laneIndex * avxByteLaneWidth
+        keepMask = loadLerpMask32(r, cfg.alphaStart, cfg.alphaStop, baseIndex, n)
+        guideMask = loadMask32(r, cfg.alpha2)
+        oppositeMask = loadMask32(r, cfg.opposite)
+        jumpMask = loadMask32(r, cfg.beta)
+        guide = mm256_or_si256(
+          mm256_andnot_si256(guideMask, s.p),
+          mm256_and_si256(guideMask, s.g)
+        )
+        allOnes = mm256_set1_epi8(-1'i8)
+        oppositeGuide = mm256_xor_si256(guide, allOnes)
+        blendedGuide = mm256_or_si256(
+          mm256_and_si256(oppositeMask, oppositeGuide),
+          mm256_andnot_si256(oppositeMask, guide)
+        )
+        candidate = mm256_or_si256(
+          mm256_and_si256(keepMask, s.x),
+          mm256_andnot_si256(keepMask, blendedGuide)
+        )
+        jump = mm256_xor_si256(candidate, s.g)
+      s.x = mm256_or_si256(
+        mm256_and_si256(jumpMask, jump),
+        mm256_andnot_si256(jumpMask, candidate)
+      )
+      s.p = rawLane
+      updateGlobalAvx(s, rawLane)
+
 proc updateGlobal(s: var MbOState, rawIndividual: uint8) =
   ## s: mutable predictor state.
   ## rawIndividual: reconstructed/observed byte at current position.
@@ -205,17 +407,61 @@ proc buildMbOAdjustments*(bs: ByteSeq,
     advanceState(s, bs[j], j, bs.len, cfg, r)
     j = j + 1
 
+when defined(amd64) or defined(i386):
+  proc buildMbOAdjustments*(bs: SseByteStream,
+      cfg: MbOPsoConfig = mbOPsoDefaultConfig): SseByteStream =
+    ## bs: packed SSE byte payload used to evolve predictor state.
+    ## cfg: MBOPSO update parameters.
+    var
+      r: MbORng = initRng(cfg.seed)
+      s: MbOStateSse
+      i: int = 0
+    result.len = bs.len
+    result.lanes = newSeq[M128i](bs.lanes.len)
+    s.x = mm_setzero_si128()
+    s.p = mm_setzero_si128()
+    s.g = mm_setzero_si128()
+    while i < bs.lanes.len:
+      result.lanes[i] = s.x
+      advanceStateSse(s, bs.lanes[i], i, bs.len, cfg, r)
+      i = i + 1
+
+  when defined(eirEnableAvx2):
+    proc buildMbOAdjustments*(bs: AvxByteStream,
+        cfg: MbOPsoConfig = mbOPsoDefaultConfig): AvxByteStream =
+      ## bs: packed AVX byte payload used to evolve predictor state.
+      ## cfg: MBOPSO update parameters.
+      var
+        r: MbORng = initRng(cfg.seed)
+        s: MbOStateAvx
+        i: int = 0
+      result.len = bs.len
+      result.lanes = newSeq[M256i](bs.lanes.len)
+      s.x = mm256_setzero_si256()
+      s.p = mm256_setzero_si256()
+      s.g = mm256_setzero_si256()
+      while i < bs.lanes.len:
+        result.lanes[i] = s.x
+        advanceStateAvx(s, bs.lanes[i], i, bs.len, cfg, r)
+        i = i + 1
+
+proc packMbOPayloadPacked*(cfg: MbOPsoConfig, n: int, packedAdjustedIndividual: ByteSeq): ByteSeq =
+  ## cfg: MBOPSO config used during encoding.
+  ## n: original payload length in bytes.
+  ## packedAdjustedIndividual: pre-compressed adjusted stream.
+  result = @[]
+  appendSignature(result, mbOPsoSignature)
+  appendU64Le(result, uint64(n))
+  appendU64Le(result, cfg.seed)
+  result.add(packedAdjustedIndividual)
+
 proc packMbOPayload*(cfg: MbOPsoConfig, n: int, adjustedIndividual: ByteSeq): ByteSeq =
   ## cfg: MBOPSO config used during encoding.
   ## n: original payload length in bytes.
   ## adjustedIndividual: adjustedIndividual stream before RLE packing.
   var
-    packed: ByteSeq = encodeRle(adjustedIndividual)
-  result = @[]
-  appendSignature(result, mbOPsoSignature)
-  appendU64Le(result, uint64(n))
-  appendU64Le(result, cfg.seed)
-  result.add(packed)
+    packedAdjustedIndividual: ByteSeq = encodeRle(adjustedIndividual)
+  result = packMbOPayloadPacked(cfg, n, packedAdjustedIndividual)
 
 proc encodeMbOPso*(bs: ByteSeq,
     cfg: MbOPsoConfig = mbOPsoDefaultConfig): ByteSeq =
@@ -225,6 +471,28 @@ proc encodeMbOPso*(bs: ByteSeq,
     adjustments: ByteSeq = buildMbOAdjustments(bs, cfg)
     adjustedIndividual: ByteSeq = xorScalar(bs, adjustments)
   result = packMbOPayload(cfg, bs.len, adjustedIndividual)
+
+when defined(amd64) or defined(i386):
+  proc encodeMbOPso*(bs: SseByteStream,
+      cfg: MbOPsoConfig = mbOPsoDefaultConfig): ByteSeq =
+    ## bs: packed SSE byte stream to encode.
+    ## cfg: MBOPSO update parameters.
+    var
+      adjustments: SseByteStream = buildMbOAdjustments(bs, cfg)
+      adjustedIndividual: SseByteStream = xorByteStreams(bs, adjustments)
+      packedAdjustedIndividual: ByteSeq = encodeRle(adjustedIndividual)
+    result = packMbOPayloadPacked(cfg, bs.len, packedAdjustedIndividual)
+
+  when defined(eirEnableAvx2):
+    proc encodeMbOPso*(bs: AvxByteStream,
+        cfg: MbOPsoConfig = mbOPsoDefaultConfig): ByteSeq =
+      ## bs: packed AVX byte stream to encode.
+      ## cfg: MBOPSO update parameters.
+      var
+        adjustments: AvxByteStream = buildMbOAdjustments(bs, cfg)
+        adjustedIndividual: AvxByteStream = xorByteStreams(bs, adjustments)
+        packedAdjustedIndividual: ByteSeq = encodeRle(adjustedIndividual)
+      result = packMbOPayloadPacked(cfg, bs.len, packedAdjustedIndividual)
 
 proc decodeMbOPso*(bs: ByteSeq,
     cfg: MbOPsoConfig = mbOPsoDefaultConfig): tuple[ok: bool, payload: ByteSeq, err: string] =
@@ -262,5 +530,89 @@ proc decodeMbOPso*(bs: ByteSeq,
     advanceState(s, rawIndividual, i, targetLen, localCfg, r)
     i = i + 1
   result = (true, outBs, "")
+
+when defined(amd64) or defined(i386):
+  proc decodeMbOPsoSse*(bs: ByteSeq,
+      cfg: MbOPsoConfig = mbOPsoDefaultConfig): tuple[ok: bool, payload: ByteSeq, err: string] =
+    ## bs: encoded MBOPSO payload decoded using SSE packed state updates.
+    ## cfg: decode config template (seed overwritten from payload header).
+    var
+      outBs: ByteSeq = @[]
+      targetLen: int = 0
+      packed: ByteSeq = @[]
+      decoded: tuple[ok: bool, payload: ByteSeq, err: string]
+      localCfg: MbOPsoConfig = cfg
+      adjustedStream: SseByteStream
+      outStream: SseByteStream
+      r: MbORng
+      s: MbOStateSse
+      i: int = 0
+    if bs.len < mbOPsoHeaderLen:
+      return (false, outBs, "mbopso payload too short")
+    if not hasSignature(bs, mbOPsoSignature):
+      return (false, outBs, "mbopso invalid signature")
+    targetLen = int(readU64Le(bs, 4))
+    localCfg.seed = readU64Le(bs, 12)
+    packed = bs[mbOPsoHeaderLen .. ^1]
+    decoded = decodeRle(packed)
+    if not decoded.ok:
+      return (false, outBs, "mbopso adjustedIndividual decode failed: " & decoded.err)
+    if decoded.payload.len != targetLen:
+      return (false, outBs, "mbopso adjustedIndividual length mismatch")
+    adjustedStream = toSseByteStream(decoded.payload)
+    outStream.len = targetLen
+    outStream.lanes = newSeq[M128i](adjustedStream.lanes.len)
+    r = initRng(localCfg.seed)
+    s.x = mm_setzero_si128()
+    s.p = mm_setzero_si128()
+    s.g = mm_setzero_si128()
+    while i < adjustedStream.lanes.len:
+      outStream.lanes[i] = mm_xor_si128(adjustedStream.lanes[i], s.x)
+      advanceStateSse(s, outStream.lanes[i], i, targetLen, localCfg, r)
+      i = i + 1
+    outBs = toByteSeq(outStream)
+    result = (true, outBs, "")
+
+  when defined(eirEnableAvx2):
+    proc decodeMbOPsoAvx*(bs: ByteSeq,
+        cfg: MbOPsoConfig = mbOPsoDefaultConfig): tuple[ok: bool, payload: ByteSeq, err: string] =
+      ## bs: encoded MBOPSO payload decoded using AVX packed state updates.
+      ## cfg: decode config template (seed overwritten from payload header).
+      var
+        outBs: ByteSeq = @[]
+        targetLen: int = 0
+        packed: ByteSeq = @[]
+        decoded: tuple[ok: bool, payload: ByteSeq, err: string]
+        localCfg: MbOPsoConfig = cfg
+        adjustedStream: AvxByteStream
+        outStream: AvxByteStream
+        r: MbORng
+        s: MbOStateAvx
+        i: int = 0
+      if bs.len < mbOPsoHeaderLen:
+        return (false, outBs, "mbopso payload too short")
+      if not hasSignature(bs, mbOPsoSignature):
+        return (false, outBs, "mbopso invalid signature")
+      targetLen = int(readU64Le(bs, 4))
+      localCfg.seed = readU64Le(bs, 12)
+      packed = bs[mbOPsoHeaderLen .. ^1]
+      decoded = decodeRle(packed)
+      if not decoded.ok:
+        return (false, outBs, "mbopso adjustedIndividual decode failed: " & decoded.err)
+      if decoded.payload.len != targetLen:
+        return (false, outBs, "mbopso adjustedIndividual length mismatch")
+      adjustedStream = toAvxByteStream(decoded.payload)
+      outStream.len = targetLen
+      outStream.lanes = newSeq[M256i](adjustedStream.lanes.len)
+      r = initRng(localCfg.seed)
+      s.x = mm256_setzero_si256()
+      s.p = mm256_setzero_si256()
+      s.g = mm256_setzero_si256()
+      while i < adjustedStream.lanes.len:
+        outStream.lanes[i] = mm256_xor_si256(adjustedStream.lanes[i], s.x)
+        advanceStateAvx(s, outStream.lanes[i], i, targetLen, localCfg, r)
+        i = i + 1
+      outBs = toByteSeq(outStream)
+      result = (true, outBs, "")
 
 

@@ -137,6 +137,53 @@ How each `adjustment` byte is generated (quick formulas):
   - `x = (jumpMask and (candidate xor g)) or ((not jumpMask) and candidate)`
   - Current `adjustment` is `x`.
 
+Mask meaning and nested-if view (bitwise):
+- Every mask (`a1Mask`, `bMask`, `guideMask`, `keepMask`, etc.) is an 8-bit selector.
+- Each bit lane is evaluated independently.
+- A mask bit of `1` means "take left branch", a mask bit of `0` means "take right branch".
+- `a1Mask` in `MBOnvPSO` comes from `alphaStart -> alphaStop` over the stream and controls "keep `x`" vs "use `w`".
+- `bMask` in `MBOnvPSO` comes from `beta` and controls exploration by forcing `not x` on lanes where bit is `1`.
+
+Equivalent nested-if example for one bit lane in `MBOnvPSO`:
+```text
+if use_notx_bit (bMask bit) == 1:
+  adjustment_bit = not x_bit
+else:
+  if use_x_bit (a1Mask bit) == 1:
+    adjustment_bit = x_bit
+  else:
+    if use_g_bit (a2Mask bit) == 1:
+      adjustment_bit = g_bit
+    else:
+      adjustment_bit = p_bit
+```
+
+Equivalent nested-if example for one bit lane in `MBnvPSO`:
+```text
+guide_bit = if guideMask bit == 1 then p_bit else g_bit
+nextVelocity_bit = if inertiaMask bit == 1 then v_bit else (guide_bit xor x_bit)
+
+if mutationMask bit == 1:
+  adjustment_bit = not x_bit
+else:
+  if velocityMask bit == 1:
+    adjustment_bit = x_bit xor nextVelocity_bit
+  else:
+    adjustment_bit = guide_bit
+```
+
+Equivalent nested-if example for one bit lane in `MBOPSO`:
+```text
+guide_bit = if guideMask bit == 1 then g_bit else p_bit
+blendedGuide_bit = if oppositeMask bit == 1 then (not guide_bit) else guide_bit
+candidate_bit = if keepMask bit == 1 then x_bit else blendedGuide_bit
+
+if jumpMask bit == 1:
+  adjustment_bit = candidate_bit xor g_bit
+else:
+  adjustment_bit = candidate_bit
+```
+
 About `global best` (`g`) in this implementation:
 - It is not one selected winning vector from a multi-round optimizer.
 - It is a bitwise-majority guide built online from stream history.
