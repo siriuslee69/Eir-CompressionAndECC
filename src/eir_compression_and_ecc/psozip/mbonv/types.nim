@@ -35,10 +35,10 @@ type
     p*: uint8
     ## g: global guide estimated from bitwise majority statistics.
     g*: uint8
-    ## ones: per-bit counters for the number of observed 1-bits.
-    ones*: array[8, int]
-    ## seen: number of processed individuals used to update `g`.
-    seen*: int
+    ## numerator: per-bit count of observed 1s in the decayed window.
+    numerator*: array[8, uint8]
+    ## denominator: decayed total-count shared by all bit counters.
+    denominator*: uint8
 
 when defined(amd64) or defined(i386):
   type
@@ -50,10 +50,10 @@ when defined(amd64) or defined(i386):
       p*: M128i
       ## g: packed global guides.
       g*: M128i
-      ## ones: per-bit per-lane counters for majority aggregation.
-      ones*: array[8, array[16, uint16]]
-      ## seen: per-lane counters for processed individuals.
-      seen*: array[16, uint16]
+      ## numerator: per-bit unsigned counts for each lane byte.
+      numerator*: array[8, M128i]
+      ## denominator: decayed total-count shared by all bit counters.
+      denominator*: uint8
 
   when defined(eirEnableAvx2):
     type
@@ -65,10 +65,9 @@ when defined(amd64) or defined(i386):
         p*: M256i
         ## g: packed global guides.
         g*: M256i
-        ## ones: per-bit per-lane counters for majority aggregation.
-        ones*: array[8, array[32, int]]
-        ## seen: per-lane counters for processed individuals.
-        seen*: array[32, int]
+        ## numerator: signed per-bit balances for each lane byte.
+        ## Positive/zero keeps bit=1 in guide, negative keeps bit=0.
+        numerator*: array[8, M256i]
 
 const
   ## mbOnvPsoDefaultConfig: defaults aligned with IEEE_SMC MBOnvPSO.

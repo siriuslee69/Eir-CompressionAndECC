@@ -8,8 +8,18 @@ import ./types
 
 const
   ## mbOnvPsoSignature: payload signature tag for MBOnvPSO packets.
-  mbOnvPsoSignature* : array[4, uint8] = [69'u8, 80'u8, 77'u8, 49'u8] ## "EPM1"
-  mbOnvPsoHeaderLen* = 20
+  mbOnvPsoSignature* : array[4, uint8] = [69'u8, 80'u8, 77'u8, 50'u8] ## "EPM2"
+  mbOnvPsoHeaderLen* = 21
+  ## mbOnvBackendScalar: scalar predictor/update backend marker.
+  mbOnvBackendScalar* = 0'u8
+  ## mbOnvBackendSse2: SSE2 predictor/update backend marker.
+  mbOnvBackendSse2* = 1'u8
+  ## mbOnvBackendAvx2Wrapper: AVX2 wrapper marker (currently SSE2 compute path).
+  mbOnvBackendAvx2Wrapper* = 2'u8
+  ## mbOnvBackendSse2Signed: SSE2 signed-balance backend marker.
+  mbOnvBackendSse2Signed* = 3'u8
+  ## mbOnvBackendAvx2: AVX2 backend marker.
+  mbOnvBackendAvx2* = 4'u8
 
   ## mbOnvBitMaskLut: fixed per-bit masks for 8-bit individuals.
   mbOnvBitMaskLut* : array[8, uint8] = [
@@ -73,6 +83,18 @@ proc readU64Le*(bs: ByteSeq, o: int): uint64 =
     i = i + 1
   result = v
 
+proc parseMbOnvHeader*(bs: ByteSeq): tuple[ok: bool, targetLen: int, seed: uint64, backendId: uint8, err: string] =
+  ## bs: encoded MBOnvPSO payload buffer.
+  if bs.len < mbOnvPsoHeaderLen:
+    return (false, 0, 0'u64, 0'u8, "mbonv payload too short")
+  if not hasSignature(bs, mbOnvPsoSignature):
+    return (false, 0, 0'u64, 0'u8, "mbonv invalid signature (expected EPM2)")
+  result.ok = true
+  result.targetLen = int(readU64Le(bs, 4))
+  result.seed = readU64Le(bs, 12)
+  result.backendId = bs[20]
+  result.err = ""
+
 proc initRng*(seed: uint64): MbOnvRng =
   ## seed: requested deterministic seed.
   result.s = seed
@@ -113,14 +135,16 @@ proc randomMaskByThreshold*(r: var MbOnvRng, t: uint8): uint8 =
   ## t: lane threshold where sampled byte <= t sets the bit.
   var
     i: int = 0
+    sampled: uint64 = 0'u64
     u: uint8 = 0'u8
     m: uint8 = 0'u8
   if t == 0'u8:
     return 0'u8
   if t == 255'u8:
     return 255'u8
+  sampled = nextU64(r)
   while i < 8:
-    u = nextU8(r)
+    u = uint8((sampled shr (i * 8)) and 0xff'u64)
     if u <= t:
       m = m or uint8(1'u8 shl i)
     i = i + 1
@@ -143,20 +167,37 @@ proc lerpProb*(a: float64, b: float64, i: int, n: int): float64 =
   t = float64(i) / float64(n - 1)
   result = a + (b - a) * t
 
-proc packMbOnvPayloadPacked*(cfg: MbOnvPsoConfig, n: int, packedAdjustedIndividual: ByteSeq): ByteSeq =
+proc buildAlphaThresholdTable*(cfg: MbOnvPsoConfig, n: int): seq[uint8] =
+  ## cfg: MBOnvPSO config used to derive lerped alpha thresholds.
+  ## n: number of byte positions in the logical stream.
+  var
+    i: int = 0
+  if n <= 0:
+    return @[]
+  result = newSeq[uint8](n)
+  while i < n:
+    result[i] = probToThreshold(lerpProb(cfg.alphaStart, cfg.alphaStop, i, n))
+    i = i + 1
+
+proc packMbOnvPayloadPacked*(cfg: MbOnvPsoConfig, n: int, backendId: uint8,
+    packedAdjustedIndividual: ByteSeq): ByteSeq =
   ## cfg: MBOnvPSO config used during encoding.
   ## n: original payload length in bytes.
+  ## backendId: predictor backend marker used for decode dispatch.
   ## packedAdjustedIndividual: pre-compressed adjusted stream.
   result = @[]
   appendSignature(result, mbOnvPsoSignature)
   appendU64Le(result, uint64(n))
   appendU64Le(result, cfg.seed)
+  result.add(backendId)
   result.add(packedAdjustedIndividual)
 
-proc packMbOnvPayload*(cfg: MbOnvPsoConfig, n: int, adjustedIndividual: ByteSeq): ByteSeq =
+proc packMbOnvPayload*(cfg: MbOnvPsoConfig, n: int, backendId: uint8,
+    adjustedIndividual: ByteSeq): ByteSeq =
   ## cfg: MBOnvPSO config used during encoding.
   ## n: original payload length in bytes.
+  ## backendId: predictor backend marker used for decode dispatch.
   ## adjustedIndividual: adjustedIndividual stream before RLE packing.
   var
     packedAdjustedIndividual: ByteSeq = encodeRle(adjustedIndividual)
-  result = packMbOnvPayloadPacked(cfg, n, packedAdjustedIndividual)
+  result = packMbOnvPayloadPacked(cfg, n, backendId, packedAdjustedIndividual)

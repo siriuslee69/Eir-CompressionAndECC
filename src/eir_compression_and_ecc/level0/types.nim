@@ -10,6 +10,8 @@ type
   CompressionAlgorithm* = enum
     compNone,
     compRle,
+    compLz4,
+    compZstd,
     compDeepZip,
     compGpZip,
     compDeepZipSse2,

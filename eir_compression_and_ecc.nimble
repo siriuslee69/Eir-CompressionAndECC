@@ -11,11 +11,19 @@ requires "nim >= 1.6.0", "nimsimd >= 1.3.2"
 task build, "Build the eir_compression_and_ecc module":
   exec "nim c --app:lib src\\eir_compression_and_ecc.nim"
 
+task buildThirdParty, "Build vendored LZ4/Zstd static libraries":
+  when defined(windows):
+    exec "powershell -ExecutionPolicy Bypass -File tools\\build_third_party.ps1"
+  else:
+    exec "pwsh -File tools/build_third_party.ps1"
+
 task test, "Run eir_compression_and_ecc tests":
   exec "nim c -r tests\\test_parity.nim"
   exec "nim c -r tests\\test_hamming12_8.nim"
   exec "nim c -r tests\\test_ldpc_bitflip.nim"
   exec "nim c -r tests\\test_rle.nim"
+  exec "nim c -r tests\\test_lz4_c.nim"
+  exec "nim c -r tests\\test_zstd_c.nim"
   exec "nim c -r tests\\test_deepzip.nim"
   exec "nim c -r tests\\test_gpzip.nim"
   exec "nim c -r tests\\test_psozip.nim"

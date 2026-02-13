@@ -36,8 +36,10 @@ suite "PSO benchmark":
       algos = [
         BenchAlgo(name: "mbonv_adjust_scalar", run: proc() = discard buildMbOnvAdjustments(src)),
         BenchAlgo(name: "mbonv_adjust_sse2", run: proc() = discard buildMbOnvAdjustments(srcSse)),
+        BenchAlgo(name: "mbonv_adjust_sse2_signed", run: proc() = discard buildMbOnvAdjustmentsSigned(srcSse)),
         BenchAlgo(name: "mbonv_scalar", run: proc() = discard encodeMbOnvPso(src)),
         BenchAlgo(name: "mbonv_sse2", run: proc() = discard encodeMbOnvPsoSse2(src)),
+        BenchAlgo(name: "mbonv_sse2_signed", run: proc() = discard encodeMbOnvPsoSse2Signed(src)),
         BenchAlgo(name: "mbonv_avx2", run: proc() = discard encodeMbOnvPsoAvx2(src)),
         BenchAlgo(name: "mbnv_scalar", run: proc() = discard encodeMbNvPso(src)),
         BenchAlgo(name: "mbnv_sse2", run: proc() = discard encodeMbNvPsoSse2(src)),

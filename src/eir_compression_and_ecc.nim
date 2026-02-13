@@ -4,6 +4,8 @@
 
 import ./eir_compression_and_ecc/level0/types
 import ./eir_compression_and_ecc/level1/compression_rle
+import ./eir_compression_and_ecc/level1/compression_lz4
+import ./eir_compression_and_ecc/level1/compression_zstd
 import ./eir_compression_and_ecc/level1/ecc_parity
 import ./eir_compression_and_ecc/level1/ecc_hamming12_8
 import ./eir_compression_and_ecc/level1/ecc_ldpc_bitflip
@@ -24,6 +26,8 @@ import ./eir_compression_and_ecc/level2/pipeline_ops
 
 export types
 export compression_rle
+export compression_lz4
+export compression_zstd
 export ecc_parity
 export ecc_hamming12_8
 export ecc_ldpc_bitflip

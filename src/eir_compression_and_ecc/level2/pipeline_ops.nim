@@ -6,6 +6,8 @@ import std/strutils
 
 import ../level0/types
 import ../level1/compression_rle
+import ../level1/compression_lz4
+import ../level1/compression_zstd
 import ../level1/ecc_parity
 import ../level1/ecc_hamming12_8
 import ../level1/ecc_ldpc_bitflip
@@ -24,6 +26,10 @@ proc normalizeCompressionAlgorithm*(s: string): CompressionAlgorithm =
     result = compNone
   of "rle", "comprle":
     result = compRle
+  of "lz4", "complz4":
+    result = compLz4
+  of "zstd", "compzstd":
+    result = compZstd
   of "deepzip", "compdeepzip":
     result = compDeepZip
   of "gpzip", "compgpzip", "gp-zip":
@@ -65,6 +71,10 @@ proc compressionAlgorithmName*(a: CompressionAlgorithm): string =
     result = "none"
   of compRle:
     result = "rle"
+  of compLz4:
+    result = "lz4"
+  of compZstd:
+    result = "zstd"
   of compDeepZip:
     result = "deepzip"
   of compGpZip:
@@ -99,6 +109,10 @@ proc applyCompression(bs: ByteSeq, a: CompressionAlgorithm): ByteSeq =
     result = bs
   of compRle:
     result = encodeRle(bs)
+  of compLz4:
+    result = encodeLz4(bs)
+  of compZstd:
+    result = encodeZstd(bs)
   of compDeepZip:
     result = deepzip_codec.encodeDeepZip(bs)
   of compGpZip:
@@ -118,6 +132,10 @@ proc undoCompression(bs: ByteSeq, a: CompressionAlgorithm): tuple[ok: bool, payl
     result = (true, bs, "")
   of compRle:
     result = decodeRle(bs)
+  of compLz4:
+    result = decodeLz4(bs)
+  of compZstd:
+    result = decodeZstd(bs)
   of compDeepZip:
     result = deepzip_codec.decodeDeepZip(bs)
   of compGpZip:

@@ -4,6 +4,7 @@ Lightweight compression and ECC helpers for Nim projects.
 
 ## What this repo provides
 - RLE compression (`compRle`)
+- Optional C bindings: LZ4 (`compLz4`) and Zstd (`compZstd`)
 - DeepZip-style residual codec (`compDeepZip`)
 - GP-Zip-style predictor bank codec (`compGpZip`)
 - PSOZip bit-level predictive codecs: MBOnvPSO, MBnvPSO, MBOPSO
@@ -16,6 +17,8 @@ Lightweight compression and ECC helpers for Nim projects.
 ## Structure
 - `src/eir_compression_and_ecc/level0/types.nim`: shared enums/results.
 - `src/eir_compression_and_ecc/level1/compression_rle.nim`: RLE codec.
+- `src/eir_compression_and_ecc/level1/compression_lz4.nim`: optional LZ4 C binding wrapper.
+- `src/eir_compression_and_ecc/level1/compression_zstd.nim`: optional Zstd C binding wrapper.
 - `src/eir_compression_and_ecc/deepzip/codec.nim`: DeepZip-style codec.
 - `src/eir_compression_and_ecc/deepzip/codec_simd.nim`: DeepZip SSE2/AVX2 implementations.
 - `src/eir_compression_and_ecc/gpzip/codec.nim`: GP-Zip-style codec.
@@ -67,6 +70,26 @@ To enable AVX2 intrinsics in SIMD codec modules:
 nim c -d:eirEnableAvx2 -r tests/test_simd_variants.nim
 ```
 Without `-d:eirEnableAvx2`, AVX2 entrypoints compile and run with SSE2 fallback.
+
+## NixOS Shell
+Use either `nix-shell` or flakes:
+```bash
+nix-shell
+# or
+nix develop
+```
+The shell includes Nim, GCC/binutils, Git, `pwsh`, and LZ4/Zstd dev deps.
+
+To enable optional C compression bindings:
+```bash
+nimble buildThirdParty
+nim c -d:eirEnableLz4 -r tests/test_lz4_c.nim
+nim c -d:eirEnableZstd -r tests/test_zstd_c.nim
+```
+Without those defines, `lz4`/`zstd` pipeline paths compile in passthrough mode.
+These wrappers target permissive libraries (`lz4`: BSD-2-Clause, `zstd`: BSD-3-Clause).
+The repo vendors both libs as git submodules under `submodules/` and links against
+`tools/build/liblz4.a` and `tools/build/libzstd.a`.
 
 ## Paper references
 - See `docs/papers/README.md` for algorithm references and local PDF copies.

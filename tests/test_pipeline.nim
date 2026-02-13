@@ -26,6 +26,36 @@ suite "Pipeline":
     check dec.ok
     check dec.payload == bs
 
+  test "lz4 + none":
+    var
+      bs: ByteSeq = @[]
+      i: int = 0
+      enc: ByteSeq = @[]
+      dec: PipelineDecodeReport
+    i = 0
+    while i < 450:
+      bs.add(uint8((i * 17 + (i shr 1)) and 0xff))
+      i = i + 1
+    enc = encodePipeline(bs, "lz4", "none")
+    dec = decodePipeline(enc, "lz4", "none")
+    check dec.ok
+    check dec.payload == bs
+
+  test "zstd + parity":
+    var
+      bs: ByteSeq = @[]
+      i: int = 0
+      enc: ByteSeq = @[]
+      dec: PipelineDecodeReport
+    i = 0
+    while i < 420:
+      bs.add(uint8((i xor (i shr 4)) and 0xff))
+      i = i + 1
+    enc = encodePipeline(bs, "zstd", "parity")
+    dec = decodePipeline(enc, "zstd", "parity")
+    check dec.ok
+    check dec.payload == bs
+
   test "rle + hamming12_8":
     var
       bs: ByteSeq = @[]

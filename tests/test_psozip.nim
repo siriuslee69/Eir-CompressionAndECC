@@ -22,29 +22,53 @@ proc makePayload(): ByteSeq =
   result = bs
 
 suite "PSOZip":
-  test "mbonv scalar/sse2/avx2 roundtrip and parity":
+  test "mbonv scalar/sse2/avx2 roundtrip and decode dispatch":
     var
       src: ByteSeq = makePayload()
       scalarEnc: ByteSeq = @[]
+      scalarEncRepeat: ByteSeq = @[]
       sse2Enc: ByteSeq = @[]
+      sse2EncRepeat: ByteSeq = @[]
+      sse2SignedEnc: ByteSeq = @[]
+      sse2SignedEncRepeat: ByteSeq = @[]
       avx2Enc: ByteSeq = @[]
+      avx2EncRepeat: ByteSeq = @[]
       d0: tuple[ok: bool, payload: ByteSeq, err: string]
       d1: tuple[ok: bool, payload: ByteSeq, err: string]
+      dSigned: tuple[ok: bool, payload: ByteSeq, err: string]
       d2: tuple[ok: bool, payload: ByteSeq, err: string]
+      invalidLegacySig: ByteSeq = @[]
+      dLegacy: tuple[ok: bool, payload: ByteSeq, err: string]
     scalarEnc = encodeMbOnvPso(src)
+    scalarEncRepeat = encodeMbOnvPso(src)
     sse2Enc = encodeMbOnvPsoSse2(src)
+    sse2EncRepeat = encodeMbOnvPsoSse2(src)
+    sse2SignedEnc = encodeMbOnvPsoSse2Signed(src)
+    sse2SignedEncRepeat = encodeMbOnvPsoSse2Signed(src)
     avx2Enc = encodeMbOnvPsoAvx2(src)
-    check sse2Enc == scalarEnc
-    check avx2Enc == sse2Enc
+    avx2EncRepeat = encodeMbOnvPsoAvx2(src)
+    check scalarEnc == scalarEncRepeat
+    check sse2Enc == sse2EncRepeat
+    check sse2SignedEnc == sse2SignedEncRepeat
+    check avx2Enc == avx2EncRepeat
     d0 = decodeMbOnvPso(scalarEnc)
-    d1 = decodeMbOnvPsoSse2(sse2Enc)
-    d2 = decodeMbOnvPsoAvx2(avx2Enc)
+    d1 = decodeMbOnvPso(sse2Enc)
+    dSigned = decodeMbOnvPso(sse2SignedEnc)
+    d2 = decodeMbOnvPso(avx2Enc)
     check d0.ok
     check d1.ok
+    check dSigned.ok
     check d2.ok
     check d0.payload == src
     check d1.payload == src
+    check dSigned.payload == src
     check d2.payload == src
+    invalidLegacySig = scalarEnc
+    if invalidLegacySig.len >= 4:
+      invalidLegacySig[3] = 49'u8 ## "EPM1"
+    dLegacy = decodeMbOnvPso(invalidLegacySig)
+    check not dLegacy.ok
+    check dLegacy.err == "mbonv invalid signature (expected EPM2)"
 
   test "mbnv scalar/sse2/avx2 roundtrip and parity":
     var
