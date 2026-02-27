@@ -37,8 +37,8 @@ task benchPsoSigma, "Run PSO codec benchmark using Sigma-BenchAndEval helpers":
 task benchPsoSigmaAvx2, "Run PSO benchmark with AVX2 enabled":
   exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests\\test_pso_bench_sigma.nim"
 
-task autopush, "Add, commit, and push with message from progress.md":
-  let path = "progress.md"
+task autopush, "Add, commit, and push with message from valk/progress.md":
+  let path = "valk/progress.md"
   var msg = ""
   if fileExists(path):
     let content = readFile(path)
