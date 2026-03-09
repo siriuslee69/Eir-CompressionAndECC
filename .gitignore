@@ -24,3 +24,6 @@ bin/
 nimble.develop
 nimble.paths
 nimbledeps
+.iron/.local*
+!.iron/.local*.template
+

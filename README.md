@@ -101,7 +101,7 @@ The repo vendors both libs as git submodules under `submodules/` and links again
 - Keep functions short and split nested logic into helper procs.
 - Keep variable declarations at proc start.
 - Add tests for every important public function.
-- Keep repo coordination files under `valkyrie/`.
+- Keep repo coordination files under `iron/`.
 
 ## PSOZip Explained
 The PSOZip codecs (`MBOnvPSO`, `MBnvPSO`, `MBOPSO`) are transform-plus-compress codecs.

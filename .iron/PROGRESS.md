@@ -8,7 +8,7 @@ Features (Planned):
 - Add stream/chunk APIs for large files
 
 Features (Done):
-- Repo scaffolding (src/tests/valkyrie/config/nimble/progress)
+- Repo scaffolding (src/tests/iron/config/nimble/progress)
 - RLE compression encode/decode
 - Parity ECC encode/verify
 - Hamming(12,8) ECC encode/decode with single-bit correction
