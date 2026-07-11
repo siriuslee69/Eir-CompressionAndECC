@@ -22,6 +22,7 @@ task test, "Run eir_compression_and_ecc tests":
   exec "nim c -r tests\\test_hamming12_8.nim"
   exec "nim c -r tests\\test_ldpc_bitflip.nim"
   exec "nim c -r tests\\test_rle.nim"
+  exec "nim c -r tests\\test_document_bw.nim"
   exec "nim c -r tests\\test_lz4_c.nim"
   exec "nim c -r tests\\test_zstd_c.nim"
   exec "nim c -r tests\\test_deepzip.nim"
@@ -37,8 +38,12 @@ task benchPsoSigma, "Run PSO codec benchmark using Sigma-BenchAndEval helpers":
 task benchPsoSigmaAvx2, "Run PSO benchmark with AVX2 enabled":
   exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests\\test_pso_bench_sigma.nim"
 
-task autopush, "Add, commit, and push with message from iron/progress.md":
-  let path = "iron/progress.md"
+task autopush, "Add, commit, and push with message from .iron/PROGRESS.md":
+  let primaryPath = ".iron/PROGRESS.md"
+  let fallbackPath = ".iron/progress.md"
+  var path = primaryPath
+  if (not fileExists(path)) and fileExists(fallbackPath):
+    path = fallbackPath
   var msg = ""
   if fileExists(path):
     let content = readFile(path)

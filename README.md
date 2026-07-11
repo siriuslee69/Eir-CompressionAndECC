@@ -15,25 +15,25 @@ Lightweight compression and ECC helpers for Nim projects.
 - A switchable pipeline API to compose compression + ECC
 
 ## Structure
-- `src/eir_compression_and_ecc/level0/types.nim`: shared enums/results.
-- `src/eir_compression_and_ecc/level1/compression_rle.nim`: RLE codec.
-- `src/eir_compression_and_ecc/level1/compression_lz4.nim`: optional LZ4 C binding wrapper.
-- `src/eir_compression_and_ecc/level1/compression_zstd.nim`: optional Zstd C binding wrapper.
-- `src/eir_compression_and_ecc/deepzip/codec.nim`: DeepZip-style codec.
-- `src/eir_compression_and_ecc/deepzip/codec_simd.nim`: DeepZip SSE2/AVX2 implementations.
-- `src/eir_compression_and_ecc/gpzip/codec.nim`: GP-Zip-style codec.
-- `src/eir_compression_and_ecc/gpzip/codec_simd.nim`: GP-Zip SSE2/AVX2 implementations.
-- `src/eir_compression_and_ecc/psozip/types.nim`: PSO codec parameters/types.
-- `src/eir_compression_and_ecc/psozip/codec.nim`: scalar MBOnvPSO/MBnvPSO/MBOPSO codecs.
-- `src/eir_compression_and_ecc/psozip/codec_simd.nim`: SSE2/AVX2 PSO residual paths.
-- `src/eir_compression_and_ecc/llbvc/types.nim`: L-LBVC config/report types.
-- `src/eir_compression_and_ecc/llbvc/codec.nim`: L-LBVC scalar codec.
-- `src/eir_compression_and_ecc/llbvc/codec_simd.nim`: L-LBVC SSE2/AVX2 wrappers.
-- `src/eir_compression_and_ecc/level1/ecc_parity.nim`: parity codec.
-- `src/eir_compression_and_ecc/level1/ecc_hamming12_8.nim`: Hamming(12,8) codec.
-- `src/eir_compression_and_ecc/level1/ecc_ldpc_bitflip.nim`: sparse parity-check bit-flip codec.
-- `src/eir_compression_and_ecc/level1/ecc_ldpc_bitflip_simd.nim`: LDPC bit-flip SSE2/AVX2 wrappers.
-- `src/eir_compression_and_ecc/level2/pipeline_ops.nim`: switchable compose/decompose ops.
+- `src/protocols/level0/types.nim`: shared enums/results.
+- `src/protocols/level1/compression_rle.nim`: RLE codec.
+- `src/protocols/level1/compression_lz4.nim`: optional LZ4 C binding wrapper.
+- `src/protocols/level1/compression_zstd.nim`: optional Zstd C binding wrapper.
+- `src/protocols/deepzip/codec.nim`: DeepZip-style codec.
+- `src/protocols/deepzip/codec_simd.nim`: DeepZip SSE2/AVX2 implementations.
+- `src/protocols/gpzip/codec.nim`: GP-Zip-style codec.
+- `src/protocols/gpzip/codec_simd.nim`: GP-Zip SSE2/AVX2 implementations.
+- `src/protocols/psozip/types.nim`: PSO codec parameters/types.
+- `src/protocols/psozip/codec.nim`: scalar MBOnvPSO/MBnvPSO/MBOPSO codecs.
+- `src/protocols/psozip/codec_simd.nim`: SSE2/AVX2 PSO residual paths.
+- `src/protocols/llbvc/types.nim`: L-LBVC config/report types.
+- `src/protocols/llbvc/codec.nim`: L-LBVC scalar codec.
+- `src/protocols/llbvc/codec_simd.nim`: L-LBVC SSE2/AVX2 wrappers.
+- `src/protocols/level1/ecc_parity.nim`: parity codec.
+- `src/protocols/level1/ecc_hamming12_8.nim`: Hamming(12,8) codec.
+- `src/protocols/level1/ecc_ldpc_bitflip.nim`: sparse parity-check bit-flip codec.
+- `src/protocols/level1/ecc_ldpc_bitflip_simd.nim`: LDPC bit-flip SSE2/AVX2 wrappers.
+- `src/protocols/level2/pipeline_ops.nim`: switchable compose/decompose ops.
 - `src/eir_compression_and_ecc.nim`: convenience exports.
 
 ## Quick usage
@@ -55,6 +55,11 @@ doAssert decSimd.ok
 ```bash
 nimble test
 ```
+Repo coordination commands:
+```bash
+nimble autopush
+```
+`autopush` reads `Commit Message:` from `.iron/PROGRESS.md` (fallback `.iron/progress.md`).
 
 Run PSO benchmark via Sigma-BenchAndEval:
 ```bash
@@ -101,7 +106,7 @@ The repo vendors both libs as git submodules under `submodules/` and links again
 - Keep functions short and split nested logic into helper procs.
 - Keep variable declarations at proc start.
 - Add tests for every important public function.
-- Keep repo coordination files under `iron/`.
+- Keep repo coordination files under `.iron/`.
 
 ## PSOZip Explained
 The PSOZip codecs (`MBOnvPSO`, `MBnvPSO`, `MBOPSO`) are transform-plus-compress codecs.
@@ -232,3 +237,11 @@ About random values and seeds:
 - Decoder reads the same seed and regenerates the exact same masks in the same order.
 - This determinism is required so both sides produce identical `adjustment` sequences.
 - Seed strategy can be improved later (for example, selecting a seed by quick scoring, or deriving part of it from early bytes), but current behavior is fixed-seed plus header synchronization.
+
+## Issue Playbook
+- `nimble test` fails on C binding tests:
+  Run `nimble buildThirdParty` and then enable `-d:eirEnableLz4` / `-d:eirEnableZstd` only when the static libs exist under `tools/build/`.
+- SIMD path behavior differs by CPU:
+  Without `-d:eirEnableAvx2`, AVX2 wrappers execute SSE2 fallback code by design.
+- `autopush` uses a generic commit message:
+  Ensure `.iron/PROGRESS.md` contains a `Commit Message:` line at the top.

@@ -1,4 +1,6 @@
 nimcache/
+*_nimcache*/
+._tmp_nimcache*/
 build/
 dist/
 bin/

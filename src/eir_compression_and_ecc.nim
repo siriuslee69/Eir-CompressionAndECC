@@ -2,30 +2,32 @@
 ## Eir Module <- convenience exports for ECC/compress
 ## --------------------------------------------------
 
-import ./eir_compression_and_ecc/level0/types
-import ./eir_compression_and_ecc/level1/compression_rle
-import ./eir_compression_and_ecc/level1/compression_lz4
-import ./eir_compression_and_ecc/level1/compression_zstd
-import ./eir_compression_and_ecc/level1/ecc_parity
-import ./eir_compression_and_ecc/level1/ecc_hamming12_8
-import ./eir_compression_and_ecc/level1/ecc_ldpc_bitflip
-import ./eir_compression_and_ecc/level1/ecc_ldpc_bitflip_simd
-import ./eir_compression_and_ecc/deepzip/types as deepzip_types
-import ./eir_compression_and_ecc/deepzip/codec as deepzip_codec
-import ./eir_compression_and_ecc/deepzip/codec_simd as deepzip_codec_simd
-import ./eir_compression_and_ecc/gpzip/types as gpzip_types
-import ./eir_compression_and_ecc/gpzip/codec as gpzip_codec
-import ./eir_compression_and_ecc/gpzip/codec_simd as gpzip_codec_simd
-import ./eir_compression_and_ecc/llbvc/types as llbvc_types
-import ./eir_compression_and_ecc/llbvc/codec as llbvc_codec
-import ./eir_compression_and_ecc/llbvc/codec_simd as llbvc_codec_simd
-import ./eir_compression_and_ecc/psozip/types as psozip_types
-import ./eir_compression_and_ecc/psozip/codec as psozip_codec
-import ./eir_compression_and_ecc/psozip/codec_simd as psozip_codec_simd
-import ./eir_compression_and_ecc/level2/pipeline_ops
+import ./protocols/level0/types
+import ./protocols/level1/compression_rle
+import ./protocols/level1/compression_document_bw
+import ./protocols/level1/compression_lz4
+import ./protocols/level1/compression_zstd
+import ./protocols/level1/ecc_parity
+import ./protocols/level1/ecc_hamming12_8
+import ./protocols/level1/ecc_ldpc_bitflip
+import ./protocols/level1/ecc_ldpc_bitflip_simd
+import ./protocols/deepzip/types as deepzip_types
+import ./protocols/deepzip/codec as deepzip_codec
+import ./protocols/deepzip/codec_simd as deepzip_codec_simd
+import ./protocols/gpzip/types as gpzip_types
+import ./protocols/gpzip/codec as gpzip_codec
+import ./protocols/gpzip/codec_simd as gpzip_codec_simd
+import ./protocols/llbvc/types as llbvc_types
+import ./protocols/llbvc/codec as llbvc_codec
+import ./protocols/llbvc/codec_simd as llbvc_codec_simd
+import ./protocols/psozip/types as psozip_types
+import ./protocols/psozip/codec as psozip_codec
+import ./protocols/psozip/codec_simd as psozip_codec_simd
+import ./protocols/level2/pipeline_ops
 
 export types
 export compression_rle
+export compression_document_bw
 export compression_lz4
 export compression_zstd
 export ecc_parity
