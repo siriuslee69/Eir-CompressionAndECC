@@ -9,10 +9,11 @@ when defined(eirEnableLz4):
 const
   ## lz4Signature: payload tag for LZ4 wrapped frames.
   lz4Signature: array[4, uint8] = [69'u8, 76'u8, 52'u8, 49'u8] ## "EL41"
+  lz4StoredSignature: array[4, uint8] = [69'u8, 76'u8, 52'u8, 48'u8] ## "EL40"
+  lz4HeaderLen = 12
 
 when defined(eirEnableLz4):
   const
-    lz4HeaderLen = 12
     lz4RepoRoot = (currentSourcePath().parentDir / ".." / ".." / "..").normalizedPath.replace('\\', '/')
     lz4IncludeDir = (lz4RepoRoot / "submodules" / "lz4" / "lib").replace('\\', '/')
     lz4StaticLib = (lz4RepoRoot / "tools" / "build" / "liblz4.a").replace('\\', '/')
@@ -32,44 +33,50 @@ proc lz4Enabled*(): bool =
   when defined(eirEnableLz4):
     result = true
 
-when defined(eirEnableLz4):
-  proc appendSignature(bs: var ByteSeq) =
-    ## bs: output payload buffer.
-    var i: int = 0
-    while i < 4:
-      bs.add(lz4Signature[i])
-      i = i + 1
+proc appendSignature(bs: var ByteSeq, s: array[4, uint8]) =
+  ## bs: output payload buffer.
+  ## s: four-byte frame signature.
+  var i: int = 0
+  while i < 4:
+    bs.add(s[i])
+    i = i + 1
 
-proc hasSignature(bs: ByteSeq): bool =
+proc hasSignature(bs: ByteSeq, s: array[4, uint8]): bool =
   ## bs: input payload buffer.
+  ## s: expected four-byte frame signature.
   var i: int = 0
   if bs.len < 4:
     return false
   while i < 4:
-    if bs[i] != lz4Signature[i]:
+    if bs[i] != s[i]:
       return false
     i = i + 1
   result = true
 
-when defined(eirEnableLz4):
-  proc appendU64Le(bs: var ByteSeq, v: uint64) =
-    ## bs: output payload buffer.
-    ## v: value encoded as little-endian uint64.
-    var i: int = 0
-    while i < 8:
-      bs.add(uint8((v shr (i * 8)) and 0xff'u64))
-      i = i + 1
+proc appendU64Le(bs: var ByteSeq, v: uint64) =
+  ## bs: output payload buffer.
+  ## v: value encoded as little-endian uint64.
+  var i: int = 0
+  while i < 8:
+    bs.add(uint8((v shr (i * 8)) and 0xff'u64))
+    i = i + 1
 
-  proc readU64Le(bs: ByteSeq, o: int): uint64 =
-    ## bs: input payload buffer.
-    ## o: byte offset of little-endian uint64.
-    var
-      i: int = 0
-      v: uint64 = 0'u64
-    while i < 8:
-      v = v or (uint64(bs[o + i]) shl (i * 8))
-      i = i + 1
-    result = v
+proc readU64Le(bs: ByteSeq, o: int): uint64 =
+  ## bs: input payload buffer.
+  ## o: byte offset of little-endian uint64.
+  var
+    i: int = 0
+    v: uint64 = 0'u64
+  while i < 8:
+    v = v or (uint64(bs[o + i]) shl (i * 8))
+    i = i + 1
+  result = v
+
+proc encodeStoredLz4(bs: ByteSeq): ByteSeq =
+  ## bs: bytes stored without native LZ4 compression.
+  appendSignature(result, lz4StoredSignature)
+  appendU64Le(result, uint64(bs.len))
+  result.add(bs)
 
 proc encodeLz4*(bs: ByteSeq): ByteSeq =
   ## bs: input bytes to encode.
@@ -89,20 +96,29 @@ proc encodeLz4*(bs: ByteSeq): ByteSeq =
         cint(outBs.len)
       ))
       if compressedLen <= 0:
-        return bs
+        return encodeStoredLz4(bs)
     else:
       compressedLen = 0
     payloadLen = compressedLen
     result = @[]
-    appendSignature(result)
+    appendSignature(result, lz4Signature)
     appendU64Le(result, uint64(bs.len))
     if payloadLen > 0:
       result.add(outBs[0 ..< payloadLen])
   else:
-    result = bs
+    result = encodeStoredLz4(bs)
 
 proc decodeLz4*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string] =
   ## bs: encoded LZ4 payload.
+  var
+    storedLen: uint64 = 0'u64
+  if hasSignature(bs, lz4StoredSignature):
+    if bs.len < lz4HeaderLen:
+      return (false, @[], "lz4 stored payload too short")
+    storedLen = readU64Le(bs, 4)
+    if storedLen != uint64(bs.len - lz4HeaderLen):
+      return (false, @[], "lz4 stored payload length mismatch")
+    return (true, bs[lz4HeaderLen .. ^1], "")
   when defined(eirEnableLz4):
     var
       outBs: ByteSeq = @[]
@@ -111,7 +127,7 @@ proc decodeLz4*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string] =
       decodedLen: int = 0
     if bs.len < lz4HeaderLen:
       return (false, outBs, "lz4 payload too short")
-    if not hasSignature(bs):
+    if not hasSignature(bs, lz4Signature):
       return (false, outBs, "lz4 invalid signature")
     targetLen = int(readU64Le(bs, 4))
     compressedLen = bs.len - lz4HeaderLen
@@ -134,6 +150,6 @@ proc decodeLz4*(bs: ByteSeq): tuple[ok: bool, payload: ByteSeq, err: string] =
       return (false, outBs, "lz4 decoded length mismatch")
     result = (true, outBs, "")
   else:
-    if hasSignature(bs):
+    if hasSignature(bs, lz4Signature):
       return (false, @[], "lz4 support disabled at compile-time")
     result = (true, bs, "")

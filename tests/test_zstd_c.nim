@@ -23,7 +23,7 @@ suite "Zstd C":
     if zstdEnabled():
       check enc.len >= 12
     else:
-      check enc == bs
+      check enc.len == bs.len + 12
 
   test "enabled flag":
     when defined(eirEnableZstd):

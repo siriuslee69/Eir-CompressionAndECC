@@ -127,6 +127,19 @@ proc chooseFlipIndex(counts: array[ldpcCodeBits, int]): int =
     return bestDataIdx
   result = bestAnyIdx
 
+proc findSingleBitCorrection(cw: uint16): int =
+  ## cw: received codeword with a non-zero syndrome.
+  var
+    candidate: uint16 = 0'u16
+    bit: int = 0
+  while bit < ldpcCodeBits:
+    candidate = cw
+    flipBit16(candidate, bit)
+    if allSyndromeClear(candidate):
+      return bit
+    bit = bit + 1
+  result = -1
+
 proc decodeCodewordLdpc(cwIn: uint16, maxIters: int): tuple[ok: bool, b: uint8, correctedBits: int] =
   var
     cw: uint16 = cwIn
@@ -138,6 +151,13 @@ proc decodeCodewordLdpc(cwIn: uint16, maxIters: int): tuple[ok: bool, b: uint8, 
   if allSyndromeClear(cw):
     result.ok = true
     result.b = uint8(cw and 0xff'u16)
+    return
+  flipIdx = findSingleBitCorrection(cw)
+  if flipIdx >= 0:
+    flipBit16(cw, flipIdx)
+    result.ok = true
+    result.b = uint8(cw and 0xff'u16)
+    result.correctedBits = 1
     return
   iter = 0
   while iter < maxIters:

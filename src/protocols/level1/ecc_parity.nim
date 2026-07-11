@@ -42,7 +42,7 @@ proc encodeParity*(bs: ByteSeq, blockLen: int = defaultParityBlockLen): ByteSeq 
     l: int = 0
     n: int = 0
     blocks: int = 0
-  if blockLen <= 0:
+  if blockLen <= 0 or blockLen > int(high(uint8)):
     result = @[]
     return
   appendU32Le(rs, uint32(bs.len))

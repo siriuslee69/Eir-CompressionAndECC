@@ -21,6 +21,7 @@ bin/
 *.bak
 *.stackdump
 .DS_Store
+.fuse_hidden*
 .vscode/
 .idea/
 nimble.develop
@@ -28,4 +29,6 @@ nimble.paths
 nimbledeps
 .iron/.local*
 !.iron/.local*.template
+tests/test_*
+!tests/test_*.nim
 

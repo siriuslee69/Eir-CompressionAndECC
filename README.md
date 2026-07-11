@@ -55,6 +55,11 @@ doAssert decSimd.ok
 ```bash
 nimble test
 ```
+Build the library in debug or release mode:
+```bash
+nimble buildLib
+nimble buildRelease
+```
 Repo coordination commands:
 ```bash
 nimble autopush
@@ -91,7 +96,8 @@ nimble buildThirdParty
 nim c -d:eirEnableLz4 -r tests/test_lz4_c.nim
 nim c -d:eirEnableZstd -r tests/test_zstd_c.nim
 ```
-Without those defines, `lz4`/`zstd` pipeline paths compile in passthrough mode.
+Without those defines, `lz4`/`zstd` paths emit a versioned stored frame. This
+keeps roundtrips and payload boundaries correct, but does not compress bytes.
 These wrappers target permissive libraries (`lz4`: BSD-2-Clause, `zstd`: BSD-3-Clause).
 The repo vendors both libs as git submodules under `submodules/` and links against
 `tools/build/liblz4.a` and `tools/build/libzstd.a`.

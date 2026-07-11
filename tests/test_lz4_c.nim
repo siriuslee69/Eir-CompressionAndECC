@@ -23,7 +23,7 @@ suite "LZ4 C":
     if lz4Enabled():
       check enc.len >= 12
     else:
-      check enc == bs
+      check enc.len == bs.len + 12
 
   test "enabled flag":
     when defined(eirEnableLz4):

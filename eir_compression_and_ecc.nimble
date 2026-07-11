@@ -3,40 +3,44 @@ import std/[os, strutils]
 version       = "0.1.0"
 author        = "siriuslee69"
 description   = "Compression and ECC primitives for storage and transport pipelines."
-license       = "UNLICENSED"
+license       = "Proprietary"
 srcDir        = "src"
 bin           = @[]
 requires "nim >= 1.6.0", "nimsimd >= 1.3.2"
 
-task build, "Build the eir_compression_and_ecc module":
-  exec "nim c --app:lib src\\eir_compression_and_ecc.nim"
+task buildLib, "Build the eir_compression_and_ecc module":
+  exec "nim c --app:lib src/eir_compression_and_ecc.nim"
+
+task buildRelease, "Build an optimized eir_compression_and_ecc library":
+  exec "nim c -d:release --app:lib --out:build/eir_compression_and_ecc src/eir_compression_and_ecc.nim"
 
 task buildThirdParty, "Build vendored LZ4/Zstd static libraries":
   when defined(windows):
-    exec "powershell -ExecutionPolicy Bypass -File tools\\build_third_party.ps1"
+    exec "powershell -ExecutionPolicy Bypass -File tools/build_third_party.ps1"
   else:
-    exec "pwsh -File tools/build_third_party.ps1"
+    exec "sh tools/build_third_party.sh"
 
 task test, "Run eir_compression_and_ecc tests":
-  exec "nim c -r tests\\test_parity.nim"
-  exec "nim c -r tests\\test_hamming12_8.nim"
-  exec "nim c -r tests\\test_ldpc_bitflip.nim"
-  exec "nim c -r tests\\test_rle.nim"
-  exec "nim c -r tests\\test_document_bw.nim"
-  exec "nim c -r tests\\test_lz4_c.nim"
-  exec "nim c -r tests\\test_zstd_c.nim"
-  exec "nim c -r tests\\test_deepzip.nim"
-  exec "nim c -r tests\\test_gpzip.nim"
-  exec "nim c -r tests\\test_psozip.nim"
-  exec "nim c -r tests\\test_llbvc.nim"
-  exec "nim c -r tests\\test_simd_variants.nim"
-  exec "nim c -r tests\\test_pipeline.nim"
+  exec "nim c -r tests/test_parity.nim"
+  exec "nim c -r tests/test_hamming12_8.nim"
+  exec "nim c -r tests/test_ldpc_bitflip.nim"
+  exec "nim c -r tests/test_rle.nim"
+  exec "nim c -r tests/test_document_bw.nim"
+  exec "nim c -r tests/test_lz4_c.nim"
+  exec "nim c -r tests/test_zstd_c.nim"
+  exec "nim c -r tests/test_deepzip.nim"
+  exec "nim c -r tests/test_gpzip.nim"
+  exec "nim c -r tests/test_psozip.nim"
+  exec "nim c -r tests/test_llbvc.nim"
+  exec "nim c -r tests/test_simd_variants.nim"
+  exec "nim c -r tests/test_pipeline.nim"
+  exec "nim c -r tests/test_algorithm_properties.nim"
 
 task benchPsoSigma, "Run PSO codec benchmark using Sigma-BenchAndEval helpers":
-  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -r tests\\test_pso_bench_sigma.nim"
+  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -r tests/test_pso_bench_sigma.nim"
 
 task benchPsoSigmaAvx2, "Run PSO benchmark with AVX2 enabled":
-  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests\\test_pso_bench_sigma.nim"
+  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests/test_pso_bench_sigma.nim"
 
 task autopush, "Add, commit, and push with message from .iron/PROGRESS.md":
   let primaryPath = ".iron/PROGRESS.md"

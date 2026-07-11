@@ -32,11 +32,27 @@ This repository provides low-level compression and ECC primitives for storage an
 
 ## Commands to run
 ```bash
-nimble build
+nimble buildLib
+nimble buildRelease
 nimble test
 nimble benchPsoSigma
 nimble benchPsoSigmaAvx2
 ```
+
+## Change flow
+
+```text
+example/API intent
+       |
+       v
+small protocol change -> focused test -> full suite -> docs/progress
+                              |
+                              v
+                    malformed-input check
+```
+
+Keep commits focused. A codec-format change must document compatibility and
+include a test for old payload handling or an explicit rejection path.
 
 Optional C binding checks:
 ```bash
