@@ -68,3 +68,24 @@ task autopush, "Add, commit, and push with message from .iron/PROGRESS.md":
   else:
     exec "git commit -m \"" & msg.replace("\"", "\\\"") & "\""
   exec "git push"
+
+task switch, "Toggle the working branch between nightly and main":
+  var
+    branch: string = gorge("git branch --show-current").strip()
+    target: string = ""
+  if branch == "nightly":
+    target = "main"
+  else:
+    target = "nightly"
+  echo "Switching from '" & (if branch.len > 0: branch else: "(detached HEAD)") &
+    "' to '" & target & "'."
+  exec "git checkout " & target
+
+task applynightly, "Promote nightly onto main by fast-forward and push":
+  var
+    branch: string = gorge("git branch --show-current").strip()
+  if branch == "main":
+    quit "On 'main'. Run `nimble switch` to move to nightly before applying."
+  exec "git fetch . nightly:main"
+  exec "git push origin nightly:main"
+  echo "main is now at the nightly state; nightly branch left intact."

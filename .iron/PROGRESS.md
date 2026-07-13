@@ -1,6 +1,6 @@
 # Progress
 
-Commit Message: harden codecs and complete production readiness
+Commit Message: add nightly branch management tasks
 
 Features (Planned):
 - Add a SECDED or Reed-Solomon profile for multi-bit error detection.
@@ -29,6 +29,8 @@ Features (Done):
 - Reproducible real-world PSO comparison through `nimble benchPsoRealworld`.
   Every in-process and external codec round trip is verified before ratio or
   throughput output is accepted.
+- `nimble switch` toggles between `main` and `nightly`; `nimble applynightly`
+  fast-forwards `main` to the verified nightly state without deleting nightly.
 
 Features (In Progress):
 - None.
