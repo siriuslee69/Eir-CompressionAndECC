@@ -7,6 +7,7 @@ import ./protocols/level1/compression_rle
 import ./protocols/level1/compression_document_bw
 import ./protocols/level1/compression_lz4
 import ./protocols/level1/compression_zstd
+import ./protocols/level1/http_content_coding
 import ./protocols/level1/ecc_parity
 import ./protocols/level1/ecc_hamming12_8
 import ./protocols/level1/ecc_ldpc_bitflip
@@ -30,6 +31,7 @@ export compression_rle
 export compression_document_bw
 export compression_lz4
 export compression_zstd
+export http_content_coding
 export ecc_parity
 export ecc_hamming12_8
 export ecc_ldpc_bitflip

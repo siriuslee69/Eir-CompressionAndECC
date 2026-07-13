@@ -28,6 +28,7 @@ task test, "Run eir_compression_and_ecc tests":
   exec "nim c -r tests/test_document_bw.nim"
   exec "nim c -r tests/test_lz4_c.nim"
   exec "nim c -r tests/test_zstd_c.nim"
+  exec "nim c -r tests/test_http_content_coding.nim"
   exec "nim c -r tests/test_deepzip.nim"
   exec "nim c -r tests/test_gpzip.nim"
   exec "nim c -r tests/test_psozip.nim"
@@ -41,6 +42,9 @@ task benchPsoSigma, "Run PSO codec benchmark using Sigma-BenchAndEval helpers":
 
 task benchPsoSigmaAvx2, "Run PSO benchmark with AVX2 enabled":
   exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests/test_pso_bench_sigma.nim"
+
+task benchPsoRealworld, "Compare PSO codecs with standard compressors on real data":
+  exec "nim c --path:../Otter-RepoEvaluation/src -d:release -d:eirEnableAvx2 -d:eirEnableLz4 -d:eirEnableZstd --out:build/tools/bench_pso_realworld -r tools/bench_pso_realworld.nim"
 
 task autopush, "Add, commit, and push with message from .iron/PROGRESS.md":
   let primaryPath = ".iron/PROGRESS.md"

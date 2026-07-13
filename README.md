@@ -75,6 +75,15 @@ AVX2-enabled benchmark:
 nimble benchPsoSigmaAvx2
 ```
 
+Real-world ratio and throughput comparison against native LZ4/Zstd and
+external gzip/bzip2/xz size references:
+```bash
+nimble benchPsoRealworld
+```
+This task verifies every codec round trip before reporting results. It includes
+repository JSON, Nim source, Markdown, CSV, PNG/JPEG, the benchmark executable,
+generated raw RGBA, binary telemetry, and deterministic SplitMix64 noise.
+
 To enable AVX2 intrinsics in SIMD codec modules:
 ```bash
 nim c -d:eirEnableAvx2 -r tests/test_simd_variants.nim
@@ -243,6 +252,16 @@ About random values and seeds:
 - Decoder reads the same seed and regenerates the exact same masks in the same order.
 - This determinism is required so both sides produce identical `adjustment` sequences.
 - Seed strategy can be improved later (for example, selecting a seed by quick scoring, or deriving part of it from early bytes), but current behavior is fixed-seed plus header synchronization.
+
+Current practical benchmark result:
+- The PSO transform is still available as a research codec.
+- With its current pair-RLE backend it expands representative payloads instead
+  of compressing them.
+- Applying LZ4 or Zstd after MBOnvPSO also performs worse than applying those
+  compressors directly, so the current transform removes useful local and
+  dictionary structure.
+- Do not select PSOZip for production payload compression without a stored/raw
+  fallback and a redesigned scoring objective.
 
 ## Issue Playbook
 - `nimble test` fails on C binding tests:

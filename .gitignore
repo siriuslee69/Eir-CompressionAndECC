@@ -31,4 +31,5 @@ nimbledeps
 !.iron/.local*.template
 tests/test_*
 !tests/test_*.nim
+.iron/conventions/
 
