@@ -54,31 +54,3 @@ suite "LDPC BitFlip":
     dec = decodeLdpcBitFlip(enc)
     check not dec.ok
 
-  test "sse2/avx2 output equals scalar":
-    var
-      bs: ByteSeq = @[]
-      i: int = 0
-      encScalar: ByteSeq = @[]
-      encSse2: ByteSeq = @[]
-      encAvx2: ByteSeq = @[]
-      decScalar: EccDecodeReport
-      decSse2: EccDecodeReport
-      decAvx2: EccDecodeReport
-    i = 0
-    while i < 256:
-      bs.add(uint8((i * 17 + (i shr 1)) and 0xff))
-      i = i + 1
-    encScalar = encodeLdpcBitFlip(bs)
-    encSse2 = encodeLdpcBitFlipSse2(bs)
-    encAvx2 = encodeLdpcBitFlipAvx2(bs)
-    check encSse2 == encScalar
-    check encAvx2 == encScalar
-    decScalar = decodeLdpcBitFlip(encScalar)
-    decSse2 = decodeLdpcBitFlipSse2(encSse2)
-    decAvx2 = decodeLdpcBitFlipAvx2(encAvx2)
-    check decScalar.ok
-    check decSse2.ok
-    check decAvx2.ok
-    check decScalar.payload == bs
-    check decSse2.payload == bs
-    check decAvx2.payload == bs

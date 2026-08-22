@@ -32,4 +32,5 @@ nimbledeps
 tests/test_*
 !tests/test_*.nim
 .iron/conventions/
-
+tests/.otter/results/
+tests/.otter/

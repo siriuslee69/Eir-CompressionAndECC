@@ -35,8 +35,6 @@ This repository provides low-level compression and ECC primitives for storage an
 nimble buildLib
 nimble buildRelease
 nimble test
-nimble benchPsoSigma
-nimble benchPsoSigmaAvx2
 ```
 
 ## Change flow

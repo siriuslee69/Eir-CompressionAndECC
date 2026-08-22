@@ -11,6 +11,11 @@ type
     llbvcSse2,
     llbvcAvx2
 
+  ## LlBvcSearch: fast diamond search or exhaustive reference search.
+  LlBvcSearch* = enum
+    llbvcDiamond,
+    llbvcExhaustive
+
   ## LlBvcConfig: frame geometry and search parameters.
   LlBvcConfig* = object
     width*: int
@@ -18,6 +23,7 @@ type
     channels*: int
     blockSize*: int
     searchRadius*: int
+    search*: LlBvcSearch
 
   ## LlBvcDecodeReport: decode status for frame sequences.
   LlBvcDecodeReport* = object
@@ -32,5 +38,6 @@ const
     height: 32,
     channels: 1,
     blockSize: 8,
-    searchRadius: 2
+    searchRadius: 2,
+    search: llbvcDiamond
   )

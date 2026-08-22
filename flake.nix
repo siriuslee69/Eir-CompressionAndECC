@@ -27,6 +27,7 @@
               powershell
               lz4
               zstd
+              libopus
             ];
 
             shellHook = ''

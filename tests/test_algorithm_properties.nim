@@ -46,22 +46,6 @@ suite "Algorithm properties":
       encoded = encodeDeepZip(src)
       decoded = decodeDeepZip(encoded)
       check decoded.ok and decoded.payload == src
-
-      encoded = encodeGpZip(src)
-      decoded = decodeGpZip(encoded)
-      check decoded.ok and decoded.payload == src
-
-      encoded = encodeMbOnvPso(src)
-      decoded = decodeMbOnvPso(encoded)
-      check decoded.ok and decoded.payload == src
-
-      encoded = encodeMbNvPso(src)
-      decoded = decodeMbNvPso(encoded)
-      check decoded.ok and decoded.payload == src
-
-      encoded = encodeMbOPso(src)
-      decoded = decodeMbOPso(encoded)
-      check decoded.ok and decoded.payload == src
       i = i + 1
 
   test "ECC codecs roundtrip every possible byte and edge sizes":

@@ -21,8 +21,15 @@ source bytes -> encode -> optional corruption -> decode -> compare
 |---|---|
 | Compression tests | Exact byte-for-byte roundtrip |
 | ECC tests | Detection/correction within the stated profile |
+| Erasure tests | Any k of k+m shards rebuild; k-1 is refused, not guessed |
 | Property tests | Edge sizes and complete byte/bit domains |
 | SIMD tests | Same format and result as scalar paths |
+
+Reed-Solomon is checked exhaustively over loss patterns rather than by
+sampling: `test_reed_solomon.nim` walks **every** pair of losses in a 4+2
+group, then all-data-lost and all-parity-lost in a 3+3 group, and asserts
+that one loss past the parity budget reports an error instead of returning
+plausible-looking wrong bytes.
 | Pipeline tests | Correct compression-then-ECC reversal |
 
 Optional native-library checks require `nimble buildThirdParty`, followed by

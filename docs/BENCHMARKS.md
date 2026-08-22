@@ -3,11 +3,6 @@
 Benchmarks are separate from correctness tests because timing varies by CPU,
 compiler, power state, and background load.
 
-```bash
-nimble benchPsoSigma
-nimble benchPsoSigmaAvx2
-```
-
 ```text
 fixed input -> warmup -> repeated encode -> elapsed ticks -> comparison table
 ```

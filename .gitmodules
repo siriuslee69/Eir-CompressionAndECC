@@ -4,3 +4,7 @@
 [submodule "submodules/zstd"]
 	path = submodules/zstd
 	url = https://github.com/facebook/zstd.git
+[submodule "submodules/Otter-RepoEvaluation"]
+	path = submodules/Otter-RepoEvaluation
+	url = https://github.com/siriuslee69/Otter-RepoEvaluation.git
+	branch = main

@@ -11,7 +11,7 @@ src/protocols/level2/                 compression + ECC pipeline
         +--------+--------+
         v                 v
 src/protocols/level1/   named codec families/
-RLE, LZ4, Zstd, ECC     DeepZip, GP-Zip, PSOZip, L-LBVC
+RLE, LZ4, Zstd, ECC     DeepZip, L-LBVC
         |                 |
         +--------+--------+
                  v

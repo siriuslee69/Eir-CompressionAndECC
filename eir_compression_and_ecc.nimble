@@ -6,7 +6,47 @@ description   = "Compression and ECC primitives for storage and transport pipeli
 license       = "Proprietary"
 srcDir        = "src"
 bin           = @[]
-requires "nim >= 1.6.0", "nimsimd >= 1.3.2"
+requires "nim >= 1.6.0", "nimsimd >= 1.3.2", "webui >= 2.5.0"
+
+proc shellPath(p: string): string =
+  result = quoteShell(p.replace('\\', '/'))
+
+proc shellCommand(command: string; args: openArray[string]): string =
+  var
+    parts: seq[string] = @[shellPath(command)]
+  for arg in args:
+    parts.add(shellPath(arg))
+  result = parts.join(" ")
+
+proc runCommand(command: string; args: openArray[string]) =
+  exec shellCommand(command, args)
+
+proc otterRootDir(): string =
+  var
+    candidates: array[2, string] = [
+      joinPath(parentDir(getCurrentDir()), "Otter-RepoEvaluation"),
+      joinPath(getCurrentDir(), "submodules", "Otter-RepoEvaluation")
+    ]
+  for path in candidates:
+    if fileExists(joinPath(path, "src", "clients", "test_ui", "app.nim")):
+      return path
+  raise newException(IOError, "Missing Otter-RepoEvaluation")
+
+proc otterTestUiPath(): string =
+  var
+    name: string = "otter-test-ui"
+  when defined(windows):
+    name.add(".exe")
+  result = joinPath(getCurrentDir(), "build", name)
+
+proc buildOtterTestUi() =
+  var
+    root: string = otterRootDir()
+  if not dirExists(joinPath(getCurrentDir(), "build")):
+    mkDir(joinPath(getCurrentDir(), "build"))
+  runCommand("nim", @["c", "--path:" & joinPath(root, "src"),
+    "--out:" & otterTestUiPath(),
+    joinPath(root, "src", "clients", "test_ui", "app.nim")])
 
 task buildLib, "Build the eir_compression_and_ecc module":
   exec "nim c --app:lib src/eir_compression_and_ecc.nim"
@@ -20,31 +60,38 @@ task buildThirdParty, "Build vendored LZ4/Zstd static libraries":
   else:
     exec "sh tools/build_third_party.sh"
 
+task buildTestUi, "Build the pragma-driven Otter test UI":
+  buildOtterTestUi()
+
+task testUi, "Discover Eir Otter tests and open the isolated test UI":
+  buildOtterTestUi()
+  runCommand(otterTestUiPath(), @["--repo-root:" & getCurrentDir()])
+
 task test, "Run eir_compression_and_ecc tests":
   exec "nim c -r tests/test_parity.nim"
   exec "nim c -r tests/test_hamming12_8.nim"
   exec "nim c -r tests/test_ldpc_bitflip.nim"
+  exec "nim c -r tests/test_sliding_window_rlc.nim"
+  exec "nim c -r tests/test_reed_solomon.nim"
   exec "nim c -r tests/test_rle.nim"
   exec "nim c -r tests/test_document_bw.nim"
   exec "nim c -r tests/test_lz4_c.nim"
   exec "nim c -r tests/test_zstd_c.nim"
   exec "nim c -r tests/test_http_content_coding.nim"
   exec "nim c -r tests/test_deepzip.nim"
-  exec "nim c -r tests/test_gpzip.nim"
-  exec "nim c -r tests/test_psozip.nim"
   exec "nim c -r tests/test_llbvc.nim"
+  exec "nim c -r tests/test_opus_binding.nim"
   exec "nim c -r tests/test_simd_variants.nim"
   exec "nim c -r tests/test_pipeline.nim"
   exec "nim c -r tests/test_algorithm_properties.nim"
 
-task benchPsoSigma, "Run PSO codec benchmark using Sigma-BenchAndEval helpers":
-  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -r tests/test_pso_bench_sigma.nim"
-
-task benchPsoSigmaAvx2, "Run PSO benchmark with AVX2 enabled":
-  exec "nim c --path:../Sigma-BenchAndEval/src --path:../Sigma-BenchAndEval/submodules/fylgia/src -d:release -d:eirEnableAvx2 -r tests/test_pso_bench_sigma.nim"
-
-task benchPsoRealworld, "Compare PSO codecs with standard compressors on real data":
-  exec "nim c --path:../Otter-RepoEvaluation/src -d:release -d:eirEnableAvx2 -d:eirEnableLz4 -d:eirEnableZstd --out:build/tools/bench_pso_realworld -r tools/bench_pso_realworld.nim"
+task testSimd, "Run SIMD-Nexus-backed media and FEC tests":
+  exec "nim c -r tests/test_sliding_window_rlc.nim"
+  exec "nim c -r tests/test_llbvc.nim"
+  exec "nim c -d:eirEnableAvx2 -r tests/test_sliding_window_rlc.nim"
+  exec "nim c -d:eirEnableAvx2 -r tests/test_llbvc.nim"
+  exec "nim c -r tests/test_reed_solomon.nim"
+  exec "nim c -d:eirEnableAvx2 --out:build/test_rs_avx2 -r tests/test_reed_solomon.nim"
 
 task autopush, "Add, commit, and push with message from .iron/PROGRESS.md":
   let primaryPath = ".iron/PROGRESS.md"

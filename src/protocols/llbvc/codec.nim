@@ -5,6 +5,8 @@
 import ../level0/types
 import ../level1/compression_rle
 import ./types
+when defined(amd64) or defined(i386):
+  import simd_nexus/sequences/byte_streams
 
 const
   llbvcMagic: array[4, uint8] = [69'u8, 76'u8, 66'u8, 49'u8] ## "ELB1"
@@ -90,6 +92,11 @@ proc clampInt(v: int, lo: int, hi: int): int =
 proc frameLen(cfg: LlBvcConfig): int =
   result = cfg.width * cfg.height * cfg.channels
 
+proc fitsFrameLen(cfg: LlBvcConfig): bool =
+  if cfg.width > high(int) div cfg.height: return false
+  let pixels = cfg.width * cfg.height
+  result = cfg.channels <= high(int) div pixels
+
 proc pixelIndex(cfg: LlBvcConfig, x: int, y: int, c: int): int =
   result = ((y * cfg.width) + x) * cfg.channels + c
 
@@ -140,14 +147,66 @@ proc blockSadScalar(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int, y0:
   result = sad
 
 proc blockSadSse2(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int, y0: int, dx: int, dy: int): int =
-  ## SSE2-oriented path; loop shape is kept simple and deterministic.
-  result = blockSadScalar(curr, prev, cfg, x0, y0, dx, dy)
+  ## SSE2 byte SAD for grayscale blocks; scalar fallback handles packed channels/edges.
+  if cfg.channels != 1:
+    return blockSadScalar(curr, prev, cfg, x0, y0, dx, dy)
+  var
+    x: int = x0
+    y: int = y0
+    xEnd = min(x0 + cfg.blockSize, cfg.width)
+    yEnd = min(y0 + cfg.blockSize, cfg.height)
+    currentRow: int
+    sourceRow: int
+  while y < yEnd:
+    currentRow = y * cfg.width
+    sourceRow = clampInt(y + dy, 0, cfg.height - 1) * cfg.width
+    x = x0
+    while x + 16 <= xEnd and x + dx >= 0 and x + dx + 16 <= cfg.width:
+      result += sadBytes16(curr, currentRow + x, prev, sourceRow + x + dx)
+      x += 16
+    while x < xEnd:
+      result += absDiff(curr[currentRow + x], prev[sourceRow + clampInt(x + dx, 0, cfg.width - 1)])
+      x += 1
+    y += 1
 
 proc blockSadAvx2(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int, y0: int, dx: int, dy: int): int =
-  ## AVX2-oriented path; loop shape is kept simple and deterministic.
-  result = blockSadScalar(curr, prev, cfg, x0, y0, dx, dy)
+  ## AVX2 byte SAD for grayscale blocks; scalar fallback handles other layouts.
+  when defined(eirEnableAvx2):
+    if cfg.channels != 1:
+      return blockSadScalar(curr, prev, cfg, x0, y0, dx, dy)
+    var
+      x: int = x0
+      y: int = y0
+      xEnd = min(x0 + cfg.blockSize, cfg.width)
+      yEnd = min(y0 + cfg.blockSize, cfg.height)
+      currentRow: int
+      sourceRow: int
+    while y < yEnd:
+      currentRow = y * cfg.width
+      sourceRow = clampInt(y + dy, 0, cfg.height - 1) * cfg.width
+      x = x0
+      while x + 32 <= xEnd and x + dx >= 0 and x + dx + 32 <= cfg.width:
+        result += sadBytes32(curr, currentRow + x, prev, sourceRow + x + dx)
+        x += 32
+      while x < xEnd:
+        result += absDiff(curr[currentRow + x], prev[sourceRow + clampInt(x + dx, 0, cfg.width - 1)])
+        x += 1
+      y += 1
+  else:
+    result = blockSadSse2(curr, prev, cfg, x0, y0, dx, dy)
 
-proc chooseBlockVector(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int, y0: int, b: LlBvcBackend): MotionVec =
+proc motionSad(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0, y0, dx, dy: int,
+    backend: LlBvcBackend): int =
+  case backend
+  of llbvcScalar:
+    result = blockSadScalar(curr, prev, cfg, x0, y0, dx, dy)
+  of llbvcSse2:
+    result = blockSadSse2(curr, prev, cfg, x0, y0, dx, dy)
+  of llbvcAvx2:
+    result = blockSadAvx2(curr, prev, cfg, x0, y0, dx, dy)
+
+proc chooseBlockVectorExhaustive(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig,
+    x0: int, y0: int, b: LlBvcBackend): MotionVec =
   var
     dx: int = 0
     dy: int = 0
@@ -159,13 +218,7 @@ proc chooseBlockVector(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int, 
   while dy <= cfg.searchRadius:
     dx = -cfg.searchRadius
     while dx <= cfg.searchRadius:
-      case b
-      of llbvcScalar:
-        sad = blockSadScalar(curr, prev, cfg, x0, y0, dx, dy)
-      of llbvcSse2:
-        sad = blockSadSse2(curr, prev, cfg, x0, y0, dx, dy)
-      of llbvcAvx2:
-        sad = blockSadAvx2(curr, prev, cfg, x0, y0, dx, dy)
+      sad = motionSad(curr, prev, cfg, x0, y0, dx, dy, b)
       if sad < bestSad:
         bestSad = sad
         bestDx = dx
@@ -174,6 +227,46 @@ proc chooseBlockVector(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int, 
     dy = dy + 1
   result.dx = bestDx
   result.dy = bestDy
+
+proc chooseBlockVectorDiamond(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig,
+    x0: int, y0: int, backend: LlBvcBackend): MotionVec =
+  ## Large-diamond descent followed by a one-pixel refinement.
+  const largePattern = [(0, -2), (-2, 0), (0, 0), (2, 0), (0, 2)]
+  const smallPattern = [(-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0),
+    (1, 0), (-1, 1), (0, 1), (1, 1)]
+  var center = MotionVec(dx: 0, dy: 0)
+  var bestSad = motionSad(curr, prev, cfg, x0, y0, 0, 0, backend)
+  var improved = true
+  while improved:
+    improved = false
+    var next = center
+    for offset in largePattern:
+      let dx = center.dx + offset[0]
+      let dy = center.dy + offset[1]
+      if abs(dx) <= cfg.searchRadius and abs(dy) <= cfg.searchRadius:
+        let sad = motionSad(curr, prev, cfg, x0, y0, dx, dy, backend)
+        if sad < bestSad:
+          bestSad = sad
+          next = MotionVec(dx: dx, dy: dy)
+          improved = true
+    center = next
+  for offset in smallPattern:
+    let dx = center.dx + offset[0]
+    let dy = center.dy + offset[1]
+    if abs(dx) <= cfg.searchRadius and abs(dy) <= cfg.searchRadius:
+      let sad = motionSad(curr, prev, cfg, x0, y0, dx, dy, backend)
+      if sad < bestSad:
+        bestSad = sad
+        center = MotionVec(dx: dx, dy: dy)
+  result = center
+
+proc chooseBlockVector(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, x0: int,
+    y0: int, backend: LlBvcBackend): MotionVec =
+  case cfg.search
+  of llbvcDiamond:
+    result = chooseBlockVectorDiamond(curr, prev, cfg, x0, y0, backend)
+  of llbvcExhaustive:
+    result = chooseBlockVectorExhaustive(curr, prev, cfg, x0, y0, backend)
 
 proc computeInterResidual(curr: ByteSeq, prev: ByteSeq, cfg: LlBvcConfig, vectors: seq[MotionVec]): ByteSeq =
   var
@@ -250,6 +343,11 @@ proc validateCfg(cfg: LlBvcConfig): tuple[ok: bool, err: string] =
     return (false, "llbvc block size must be > 0")
   if cfg.searchRadius < 0:
     return (false, "llbvc search radius must be >= 0")
+  if cfg.width > 65535 or cfg.height > 65535 or cfg.channels > 65535 or
+      cfg.blockSize > 65535 or cfg.searchRadius > 127:
+    return (false, "llbvc geometry exceeds wire format limits")
+  if not fitsFrameLen(cfg):
+    return (false, "llbvc frame geometry overflows host size")
   result = (true, "")
 
 ## encodeLlBvc: encode frame sequence with keyframe + inter residuals.
@@ -375,18 +473,22 @@ proc decodeLlBvc*(bs: ByteSeq): LlBvcDecodeReport =
       return
     frameKind = bs[o]
     o = o + 1
-    if o + 16 > bs.len:
+    if bs.len - o < 16:
       result.err = "llbvc truncated frame lengths"
       return
-    plainLen = int(readU64Le(bs, o)); o = o + 8
-    if plainLen != frameLen(cfg):
+    let encodedPlainLen = readU64Le(bs, o)
+    o = o + 8
+    if encodedPlainLen > uint64(high(int)) or int(encodedPlainLen) != frameLen(cfg):
       result.err = "llbvc decoded plain length mismatch"
       return
+    plainLen = int(encodedPlainLen)
     if frameKind == frameKey:
-      packedLen = int(readU64Le(bs, o)); o = o + 8
-      if packedLen < 0 or o + packedLen > bs.len:
+      let encodedPackedLen = readU64Le(bs, o)
+      o = o + 8
+      if encodedPackedLen > uint64(bs.len - o) or encodedPackedLen > uint64(high(int)):
         result.err = "llbvc truncated keyframe payload"
         return
+      packedLen = int(encodedPackedLen)
       packed = bs[o ..< o + packedLen]
       o = o + packedLen
       decoded = decodeRle(packed)
@@ -405,8 +507,11 @@ proc decodeLlBvc*(bs: ByteSeq): LlBvcDecodeReport =
         result.err = "llbvc truncated vector count"
         return
       vecCount = int(readU32Le(bs, o)); o = o + 4
+      if vecCount != blockGrid(cfg).count:
+        result.err = "llbvc motion vector count mismatch"
+        return
       vectors = newSeq[MotionVec](vecCount)
-      if o + (vecCount * 2) > bs.len:
+      if bs.len - o < vecCount * 2:
         result.err = "llbvc truncated motion vector payload"
         return
       i = 0
@@ -418,10 +523,12 @@ proc decodeLlBvc*(bs: ByteSeq): LlBvcDecodeReport =
       if o + 8 > bs.len:
         result.err = "llbvc truncated residual length"
         return
-      residualPackedLen = int(readU64Le(bs, o)); o = o + 8
-      if residualPackedLen < 0 or o + residualPackedLen > bs.len:
+      let encodedResidualLen = readU64Le(bs, o)
+      o = o + 8
+      if encodedResidualLen > uint64(bs.len - o) or encodedResidualLen > uint64(high(int)):
         result.err = "llbvc truncated residual payload"
         return
+      residualPackedLen = int(encodedResidualLen)
       residualPacked = bs[o ..< o + residualPackedLen]
       o = o + residualPackedLen
       residual = decodeRle(residualPacked)

@@ -13,20 +13,15 @@ type
     compLz4,
     compZstd,
     compDeepZip,
-    compGpZip,
     compDeepZipSse2,
-    compDeepZipAvx2,
-    compGpZipSse2,
-    compGpZipAvx2
+    compDeepZipAvx2
 
   ## EccAlgorithm: supported ECC backends.
   EccAlgorithm* = enum
     eccNone,
     eccParity,
     eccHamming12_8,
-    eccLdpcBitFlip,
-    eccLdpcBitFlipSse2,
-    eccLdpcBitFlipAvx2
+    eccLdpcBitFlip
 
   ## EccDecodeReport: ECC decode output details.
   ## ok: decode status.

@@ -6,35 +6,65 @@ Lightweight compression and ECC helpers for Nim projects.
 - RLE compression (`compRle`)
 - Optional C bindings: LZ4 (`compLz4`) and Zstd (`compZstd`)
 - DeepZip-style residual codec (`compDeepZip`)
-- GP-Zip-style predictor bank codec (`compGpZip`)
-- PSOZip bit-level predictive codecs: MBOnvPSO, MBnvPSO, MBOPSO
-- L-LBVC-style frame codec (keyframe + motion residual inter frames)
+- L-LBVC-style frame codec with fast diamond-search motion estimation
+- Optional Opus audio frames through a minimal dynamic `libopus` binding
 - Parity protection (`eccParity`) for low-cost corruption detection
 - Hamming(12,8) (`eccHamming12_8`) for single-bit correction per byte
 - LDPC-style syndrome-guided bit-flip (`eccLdpcBitFlip`) for fast sparse decoding
+- GF(256) sliding-window RLC for low-delay packet-erasure recovery
 - A switchable pipeline API to compose compression + ECC
+
+The streaming hot loops use SIMD-Nexus where the operation maps directly to
+available intrinsics: packed XOR for RLC repair accumulation, unsigned byte SAD
+for grayscale motion search, and table-shuffle GF(256) multiply-accumulate for
+erasure coding.
 
 ## Structure
 - `src/protocols/level0/types.nim`: shared enums/results.
 - `src/protocols/level1/compression_rle.nim`: RLE codec.
 - `src/protocols/level1/compression_lz4.nim`: optional LZ4 C binding wrapper.
 - `src/protocols/level1/compression_zstd.nim`: optional Zstd C binding wrapper.
+- `src/protocols/level1/compression_opus.nim`: optional low-delay Opus audio binding.
 - `src/protocols/deepzip/codec.nim`: DeepZip-style codec.
 - `src/protocols/deepzip/codec_simd.nim`: DeepZip SSE2/AVX2 implementations.
-- `src/protocols/gpzip/codec.nim`: GP-Zip-style codec.
-- `src/protocols/gpzip/codec_simd.nim`: GP-Zip SSE2/AVX2 implementations.
-- `src/protocols/psozip/types.nim`: PSO codec parameters/types.
-- `src/protocols/psozip/codec.nim`: scalar MBOnvPSO/MBnvPSO/MBOPSO codecs.
-- `src/protocols/psozip/codec_simd.nim`: SSE2/AVX2 PSO residual paths.
 - `src/protocols/llbvc/types.nim`: L-LBVC config/report types.
 - `src/protocols/llbvc/codec.nim`: L-LBVC scalar codec.
-- `src/protocols/llbvc/codec_simd.nim`: L-LBVC SSE2/AVX2 wrappers.
 - `src/protocols/level1/ecc_parity.nim`: parity codec.
 - `src/protocols/level1/ecc_hamming12_8.nim`: Hamming(12,8) codec.
 - `src/protocols/level1/ecc_ldpc_bitflip.nim`: sparse parity-check bit-flip codec.
-- `src/protocols/level1/ecc_ldpc_bitflip_simd.nim`: LDPC bit-flip SSE2/AVX2 wrappers.
+- `src/protocols/level1/ecc_sliding_window_rlc.nim`: packet-level sliding-window RLC.
+- `src/protocols/level1/ecc_reed_solomon.nim`: systematic GF(256) erasure coding.
 - `src/protocols/level2/pipeline_ops.nim`: switchable compose/decompose ops.
 - `src/eir_compression_and_ecc.nim`: convenience exports.
+
+## Reed-Solomon
+
+Split a payload into `k` shards, add `m` parity shards, and **any** `k` of the
+`k + m` rebuild the original. It does not matter which ones were lost.
+
+```nim
+import eir_compression_and_ecc
+
+var
+  data = splitRsShards(payload, 8)          # 8 data shards
+  codec = initRsCodec(8, 3, data[0].len)    # 3 parity shards
+  parity = encodeRsShards(codec, data)
+  shards = data & parity
+  present = @[true, true, false, true, true, false, true, true, true, false, true]
+
+var report = recoverRsShards(codec, shards, present)
+if report.ok:
+  echo joinRsShards(shards[0 ..< 8], payload.len) == payload
+```
+
+The coefficients form a Cauchy matrix, so there is no unlucky loss pattern:
+any `k` survivors give an invertible system. Lose one shard past the parity
+budget and `recoverRsShards` says so rather than returning wrong bytes.
+
+It is deliberately **not** part of the `EccAlgorithm` pipeline enum. That
+pipeline encodes and decodes one opaque buffer, and an erasure code cannot
+correct anything without being told which shards are missing, so wiring it in
+there would promise a repair it could not perform.
 
 ## Quick usage
 ```nim
@@ -66,29 +96,28 @@ nimble autopush
 ```
 `autopush` reads `Commit Message:` from `.iron/PROGRESS.md` (fallback `.iron/progress.md`).
 
-Run PSO benchmark via Sigma-BenchAndEval:
-```bash
-nimble benchPsoSigma
-```
-AVX2-enabled benchmark:
-```bash
-nimble benchPsoSigmaAvx2
-```
-
-Real-world ratio and throughput comparison against native LZ4/Zstd and
-external gzip/bzip2/xz size references:
-```bash
-nimble benchPsoRealworld
-```
-This task verifies every codec round trip before reporting results. It includes
-repository JSON, Nim source, Markdown, CSV, PNG/JPEG, the benchmark executable,
-generated raw RGBA, binary telemetry, and deterministic SplitMix64 noise.
-
 To enable AVX2 intrinsics in SIMD codec modules:
 ```bash
 nim c -d:eirEnableAvx2 -r tests/test_simd_variants.nim
 ```
 Without `-d:eirEnableAvx2`, AVX2 entrypoints compile and run with SSE2 fallback.
+
+Streaming SIMD validation is available through:
+```bash
+nimble testSimd
+```
+The current SIMD-Nexus-backed hot loops are:
+
+- DeepZip residual XOR: SSE2/AVX2.
+- RLC repair accumulation: SSE2/AVX2 packed XOR after scalar GF(256) expansion.
+- Grayscale L-LBVC motion search: SSE2/AVX2 unsigned byte SAD.
+- Reed-Solomon shard combination: SSSE3/AVX2/NEON GF(256) multiply-accumulate.
+
+The Reed-Solomon path multiplies in the field properly rather than with integer
+multiplication, which would not implement GF(256) and would produce incorrect
+repair symbols. A coefficient is split into two 16-entry nibble tables once, and
+each shard byte then costs two table lookups and one xor — which a single SIMD
+shuffle performs 16 or 32 lanes at a time.
 
 ## NixOS Shell
 Use either `nix-shell` or flakes:
@@ -111,10 +140,14 @@ These wrappers target permissive libraries (`lz4`: BSD-2-Clause, `zstd`: BSD-3-C
 The repo vendors both libs as git submodules under `submodules/` and links against
 `tools/build/liblz4.a` and `tools/build/libzstd.a`.
 
+Enable the Opus runtime binding with `-d:eirEnableOpus`. It dynamically loads
+`libopus`, so install the system library or enter the Nix development shell.
+Opus and L-LBVC operate on media frames; sliding-window RLC operates on the
+resulting transport packets and should not be placed inside the byte pipeline.
+
 ## Paper references
 - See `docs/papers/README.md` for algorithm references and local PDF copies.
 - Open-access local PDFs are stored under `docs/papers/`.
-- GP-ZIP publisher PDF is referenced by DOI when an open-access mirror is unavailable.
 
 ## Conventions (Quick)
 - Keep modules layered and dependency-first.
@@ -122,146 +155,6 @@ The repo vendors both libs as git submodules under `submodules/` and links again
 - Keep variable declarations at proc start.
 - Add tests for every important public function.
 - Keep repo coordination files under `.iron/`.
-
-## PSOZip Explained
-The PSOZip codecs (`MBOnvPSO`, `MBnvPSO`, `MBOPSO`) are transform-plus-compress codecs.
-They first make byte patterns simpler, then apply compression (`RLE` in this repo).
-
-Goal in practice:
-- Input bytes can look noisy.
-- PSO generates an `adjustment` byte stream.
-- Each input byte is XORed with its `adjustment` byte.
-- This produces an `adjustedIndividual` stream that often has simpler patterns, which compresses better.
-
-Quick byte-pattern example:
-```text
-rawIndividuals:
-10110010
-10110011
-10110010
-10110011
-
-adjustments:
-10110010
-10110010
-10110010
-10110010
-
-adjustedIndividuals = rawIndividual xor adjustment:
-00000000
-00000001
-00000000
-00000001
-```
-
-Short XOR example:
-```text
-rawIndividual = 11010110
-adjustment    = 11010010
-adjustedIndividual = 00000100
-```
-
-How each `adjustment` byte is generated (quick formulas):
-- `MBOnvPSO`:
-  - `w = ((not a2Mask) and p) or (a2Mask and g)`
-  - `v = (a1Mask and x) or ((not a1Mask) and w)`
-  - `x = (bMask and (not x)) or ((not bMask) and v)`
-  - Current `adjustment` is `x` (before next update step).
-- `MBnvPSO`:
-  - `guide = (guideMask and p) or ((not guideMask) and g)`
-  - `nextVelocity = (inertiaMask and v) or ((not inertiaMask) and (guide xor x))`
-  - `candidate = (velocityMask and (x xor nextVelocity)) or ((not velocityMask) and guide)`
-  - `x = (mutationMask and (not x)) or ((not mutationMask) and candidate)`
-  - Current `adjustment` is `x`.
-- `MBOPSO`:
-  - `guide = ((not guideMask) and p) or (guideMask and g)`
-  - `blendedGuide = (oppositeMask and (not guide)) or ((not oppositeMask) and guide)`
-  - `candidate = (keepMask and x) or ((not keepMask) and blendedGuide)`
-  - `x = (jumpMask and (candidate xor g)) or ((not jumpMask) and candidate)`
-  - Current `adjustment` is `x`.
-
-Mask meaning and nested-if view (bitwise):
-- Every mask (`a1Mask`, `bMask`, `guideMask`, `keepMask`, etc.) is an 8-bit selector.
-- Each bit lane is evaluated independently.
-- A mask bit of `1` means "take left branch", a mask bit of `0` means "take right branch".
-- `a1Mask` in `MBOnvPSO` comes from `alphaStart -> alphaStop` over the stream and controls "keep `x`" vs "use `w`".
-- `bMask` in `MBOnvPSO` comes from `beta` and controls exploration by forcing `not x` on lanes where bit is `1`.
-
-Equivalent nested-if example for one bit lane in `MBOnvPSO`:
-```text
-if use_notx_bit (bMask bit) == 1:
-  adjustment_bit = not x_bit
-else:
-  if use_x_bit (a1Mask bit) == 1:
-    adjustment_bit = x_bit
-  else:
-    if use_g_bit (a2Mask bit) == 1:
-      adjustment_bit = g_bit
-    else:
-      adjustment_bit = p_bit
-```
-
-Equivalent nested-if example for one bit lane in `MBnvPSO`:
-```text
-guide_bit = if guideMask bit == 1 then p_bit else g_bit
-nextVelocity_bit = if inertiaMask bit == 1 then v_bit else (guide_bit xor x_bit)
-
-if mutationMask bit == 1:
-  adjustment_bit = not x_bit
-else:
-  if velocityMask bit == 1:
-    adjustment_bit = x_bit xor nextVelocity_bit
-  else:
-    adjustment_bit = guide_bit
-```
-
-Equivalent nested-if example for one bit lane in `MBOPSO`:
-```text
-guide_bit = if guideMask bit == 1 then g_bit else p_bit
-blendedGuide_bit = if oppositeMask bit == 1 then (not guide_bit) else guide_bit
-candidate_bit = if keepMask bit == 1 then x_bit else blendedGuide_bit
-
-if jumpMask bit == 1:
-  adjustment_bit = candidate_bit xor g_bit
-else:
-  adjustment_bit = candidate_bit
-```
-
-About `global best` (`g`) in this implementation:
-- It is not one selected winning vector from a multi-round optimizer.
-- It is a bitwise-majority guide built online from stream history.
-- For each bit position `k`:
-  - `ones[k]` counts how often bit `k` was `1`.
-  - `seen` counts total processed bytes.
-  - If `ones[k] >= seen/2`, then `g[k] = 1`, else `g[k] = 0`.
-  - Ties (`50%`) resolve to `1` because of `>=`.
-
-Quick majority example:
-```text
-bit lane k=2 observed: [1, 0, 1, 1]
-ones[2] = 3, seen = 4 => 3/4 >= 1/2 => g[2] = 1
-
-bit lane k=5 observed: [0, 0, 1, 0]
-ones[5] = 1, seen = 4 => 1/4 < 1/2 => g[5] = 0
-```
-
-About random values and seeds:
-- There is no true runtime random source in encode/decode.
-- Mask sampling uses deterministic PRNG state (`xorshift`) driven by a seed.
-- Encoder stores the seed in the payload header.
-- Decoder reads the same seed and regenerates the exact same masks in the same order.
-- This determinism is required so both sides produce identical `adjustment` sequences.
-- Seed strategy can be improved later (for example, selecting a seed by quick scoring, or deriving part of it from early bytes), but current behavior is fixed-seed plus header synchronization.
-
-Current practical benchmark result:
-- The PSO transform is still available as a research codec.
-- With its current pair-RLE backend it expands representative payloads instead
-  of compressing them.
-- Applying LZ4 or Zstd after MBOnvPSO also performs worse than applying those
-  compressors directly, so the current transform removes useful local and
-  dictionary structure.
-- Do not select PSOZip for production payload compression without a stored/raw
-  fallback and a redesigned scoring objective.
 
 ## Issue Playbook
 - `nimble test` fails on C binding tests:
