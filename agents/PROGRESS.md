@@ -1,6 +1,6 @@
 # Progress
 
-Commit Message: Move Eir onto the agents/ + evaluation/ layout
+Commit Message: Take the generic nimble tasks from Nimble-Tasks
 
 Features (Planned):
 - Add a SECDED or Reed-Solomon profile for multi-bit error detection.
@@ -26,7 +26,7 @@ Features (Done):
 - Deterministic property coverage for edge sizes, all byte values, and all single-bit ECC positions.
 - Production docs, contributor workflow, proprietary project license, and third-party notices.
 - Proto-RepoTemplate layout: `agents/PROGRESS.md`, `evaluation/tests/`, shared Rune-Pragmas and Var-Invariants on the path.
-- `nimble switch` toggles between `main` and `nightly`; `nimble applynightly`
+- Generic tasks (test, autopush, switch, applyNightly, updateSubmodules, …) come from the Nimble-Tasks submodule; `nimble applyNightly`
   fast-forwards `main` to the verified nightly state without deleting nightly.
 
 Features (In Progress):
