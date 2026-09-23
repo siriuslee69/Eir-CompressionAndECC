@@ -94,11 +94,11 @@ Repo coordination commands:
 ```bash
 nimble autopush
 ```
-`autopush` reads `Commit Message:` from `.iron/PROGRESS.md` (fallback `.iron/progress.md`).
+`autopush` reads `Commit Message:` from `agents/PROGRESS.md` (fallback `agents/progress.md`).
 
 To enable AVX2 intrinsics in SIMD codec modules:
 ```bash
-nim c -d:eirEnableAvx2 -r tests/test_simd_variants.nim
+nim c -d:eirEnableAvx2 -r evaluation/tests/test_simd_variants.nim
 ```
 Without `-d:eirEnableAvx2`, AVX2 entrypoints compile and run with SSE2 fallback.
 
@@ -131,8 +131,8 @@ The shell includes Nim, GCC/binutils, Git, `pwsh`, and LZ4/Zstd dev deps.
 To enable optional C compression bindings:
 ```bash
 nimble buildThirdParty
-nim c -d:eirEnableLz4 -r tests/test_lz4_c.nim
-nim c -d:eirEnableZstd -r tests/test_zstd_c.nim
+nim c -d:eirEnableLz4 -r evaluation/tests/test_lz4_c.nim
+nim c -d:eirEnableZstd -r evaluation/tests/test_zstd_c.nim
 ```
 Without those defines, `lz4`/`zstd` paths emit a versioned stored frame. This
 keeps roundtrips and payload boundaries correct, but does not compress bytes.
@@ -154,7 +154,7 @@ resulting transport packets and should not be placed inside the byte pipeline.
 - Keep functions short and split nested logic into helper procs.
 - Keep variable declarations at proc start.
 - Add tests for every important public function.
-- Keep repo coordination files under `.iron/`.
+- Keep repo coordination files under `agents/`.
 
 ## Issue Playbook
 - `nimble test` fails on C binding tests:
@@ -162,4 +162,4 @@ resulting transport packets and should not be placed inside the byte pipeline.
 - SIMD path behavior differs by CPU:
   Without `-d:eirEnableAvx2`, AVX2 wrappers execute SSE2 fallback code by design.
 - `autopush` uses a generic commit message:
-  Ensure `.iron/PROGRESS.md` contains a `Commit Message:` line at the top.
+  Ensure `agents/PROGRESS.md` contains a `Commit Message:` line at the top.

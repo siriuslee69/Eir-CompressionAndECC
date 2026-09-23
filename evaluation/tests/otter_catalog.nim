@@ -7,7 +7,15 @@ import std/[os, osproc]
 import otter_repo_evaluation
 
 proc repoRoot(): string =
-  result = parentDir(parentDir(currentSourcePath()))
+  ## Walks up to the folder holding the .nimble file, so moving this file
+  ## can never point it at the wrong folder.
+  var
+    dir: string = parentDir(currentSourcePath())
+  while not fileExists(joinPath(dir, "eir_compression_and_ecc.nimble")):
+    if dir == parentDir(dir):
+      raise newException(IOError, "eir_compression_and_ecc.nimble not found")
+    dir = parentDir(dir)
+  result = dir
 
 proc runSuite() =
   var

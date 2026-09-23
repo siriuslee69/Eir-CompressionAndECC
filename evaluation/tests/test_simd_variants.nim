@@ -3,7 +3,7 @@
 ## ---------------------------------------------
 
 import std/unittest
-import ../src/eir_compression_and_ecc
+import eir_compression_and_ecc
 
 suite "SIMD variants":
   test "deepzip sse2/avx2 match scalar":

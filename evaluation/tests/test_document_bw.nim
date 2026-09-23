@@ -3,7 +3,7 @@
 ## -----------------------------------------------
 
 import std/unittest
-import ../src/eir_compression_and_ecc
+import eir_compression_and_ecc
 
 suite "Document B/W":
   test "threshold packs to one bit per pixel":

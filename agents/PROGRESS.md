@@ -1,6 +1,6 @@
 # Progress
 
-Commit Message: remove ineffective genetic and PSO codecs
+Commit Message: Move Eir onto the agents/ + evaluation/ layout
 
 Features (Planned):
 - Add a SECDED or Reed-Solomon profile for multi-bit error detection.
@@ -25,7 +25,7 @@ Features (Done):
 - Cross-platform Nimble commands with debug and release library builds.
 - Deterministic property coverage for edge sizes, all byte values, and all single-bit ECC positions.
 - Production docs, contributor workflow, proprietary project license, and third-party notices.
-- Current Proto-RepoTemplate conventions mirrored under `.iron/conventions/`.
+- Proto-RepoTemplate layout: `agents/PROGRESS.md`, `evaluation/tests/`, shared Rune-Pragmas and Var-Invariants on the path.
 - `nimble switch` toggles between `main` and `nightly`; `nimble applynightly`
   fast-forwards `main` to the verified nightly state without deleting nightly.
 
@@ -33,7 +33,7 @@ Features (In Progress):
 - None.
 
 Notes:
-- Last change/problem: the Linux test task used Windows separators, machine-local Nimble paths blocked dependencies, disabled native codecs emitted ambiguous raw bytes, and LDPC parity-bit errors were not corrected.
-- Fix attempts: normalized task paths, removed the local path override, added stored fallback frames, checked exact single-bit LDPC solutions before heuristic decoding, and ran the full plus native/SIMD suites.
+- Last change/problem: Eir still used the removed `.iron/` folder and a top-level `tests/`; the Otter catalog found the repo root by counting folders.
+- Fix attempts: moved tests to `evaluation/tests/`, imports now go through the `src` path, the catalog walks up to the .nimble file; full `nimble test` passes.
 - Removed ineffective experimental codecs after representative compression
   measurements showed that they expanded input and degraded LZ4/Zstd.

@@ -3,7 +3,7 @@
 ## -----------------------------------------------------------
 
 import std/unittest
-import ../src/eir_compression_and_ecc
+import eir_compression_and_ecc
 
 suite "Sliding-window RLC":
   test "GF(256) multiplication has an identity":

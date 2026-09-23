@@ -27,10 +27,15 @@ bin/
 nimble.develop
 nimble.paths
 nimbledeps
-.iron/.local*
-!.iron/.local*.template
-tests/test_*
-!tests/test_*.nim
-.iron/conventions/
-tests/.otter/results/
-tests/.otter/
+.iron/
+agents/.local*
+evaluation/**/test_*
+!evaluation/**/test_*.nim
+evaluation/**/.otter/results/
+# conventions stay local, never committed
+CONVENTIONS.md
+GUIDELINES.md
+PERSONALITY.md
+PROJECTS.md
+TOOLS.md
+UI.md

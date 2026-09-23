@@ -1,0 +1,4 @@
+title = "Eir Compression and ECC Tests"
+banner = "Run the Eir compression, error-correction, and pipeline suite in isolation."
+output_path = "evaluation/tests/.otter/results"
+default_flags = []

@@ -5,7 +5,7 @@
 import std/unittest
 when not defined(eirEnableOpus):
   import std/strutils
-import ../src/eir_compression_and_ecc
+import eir_compression_and_ecc
 
 suite "Opus binding":
   test "default configuration is a 20 ms conversational frame":

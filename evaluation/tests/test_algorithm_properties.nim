@@ -3,7 +3,7 @@
 ## -----------------------------------------------------------------
 
 import std/unittest
-import ../src/eir_compression_and_ecc
+import eir_compression_and_ecc
 
 proc makePayload(n, salt: int): ByteSeq =
   ## n: payload byte count.

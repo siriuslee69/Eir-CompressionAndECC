@@ -3,8 +3,8 @@
 ## -------------------------------------------------------------
 
 import std/unittest
-import ../src/protocols/level0/types
-import ../src/protocols/level1/ecc_reed_solomon
+import protocols/level0/types
+import protocols/level1/ecc_reed_solomon
 
 proc rampShard(n: int, seed: uint8): ByteSeq =
   ## n/seed: shard length and starting byte for a deterministic ramp.

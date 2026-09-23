@@ -3,7 +3,7 @@
 ## ---------------------------------------
 
 import std/unittest
-import ../src/eir_compression_and_ecc
+import eir_compression_and_ecc
 
 suite "Pipeline":
   test "none + none":

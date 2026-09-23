@@ -8,7 +8,7 @@ This repository provides low-level compression and ECC primitives for storage an
 - Pipeline composition/decomposition behavior in `src/protocols/level2/pipeline_ops.nim`.
 - Deterministic SIMD and scalar parity behavior plus regression tests.
 - Build/test task updates in `eir_compression_and_ecc.nimble`.
-- Coordination notes in `.iron/PROGRESS.md`.
+- Coordination notes in `agents/PROGRESS.md`.
 
 ## What does not belong here
 - Frontend/UI code.
@@ -21,13 +21,13 @@ This repository provides low-level compression and ECC primitives for storage an
 - `src/eir_compression_and_ecc.nim` for public exports.
 - `src/protocols/level0/types.nim` for shared result types.
 - `src/protocols/level2/pipeline_ops.nim` for top-level behavior.
-- `.iron/CONVENTIONS.md` for workspace coding conventions.
+- the shared `Agent-Conventions` repo for workspace coding conventions.
 
 ## Review checklist
 1. Keep behavior deterministic across encode/decode and across scalar/SIMD paths.
 2. Keep changes layered (level0 -> level1 -> level2) with no dependency inversion.
 3. Add or update tests for public behavior changes.
-4. Keep docs aligned with implementation (`README.md`, this file, `.iron/PROGRESS.md`).
+4. Keep docs aligned with implementation (`README.md`, this file, `agents/PROGRESS.md`).
 5. Avoid adding tracked binaries or machine-specific paths.
 
 ## Commands to run
@@ -55,6 +55,6 @@ include a test for old payload handling or an explicit rejection path.
 Optional C binding checks:
 ```bash
 nimble buildThirdParty
-nim c -d:eirEnableLz4 -r tests/test_lz4_c.nim
-nim c -d:eirEnableZstd -r tests/test_zstd_c.nim
+nim c -d:eirEnableLz4 -r evaluation/tests/test_lz4_c.nim
+nim c -d:eirEnableZstd -r evaluation/tests/test_zstd_c.nim
 ```
