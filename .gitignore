@@ -39,3 +39,11 @@ PERSONALITY.md
 PROJECTS.md
 TOOLS.md
 UI.md
+
+# migration top-up 2026-11-20
+builds/
+nimcache*/
+*.exe
+*.trash
+.otter/
+.local/
