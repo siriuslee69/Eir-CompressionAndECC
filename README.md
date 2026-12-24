@@ -23,6 +23,7 @@ erasure coding.
 - `src/protocols/level0/types.nim`: shared enums/results.
 - `src/protocols/level1/compression_rle.nim`: RLE codec.
 - `src/protocols/level1/compression_lz4.nim`: optional LZ4 C binding wrapper.
+- `src/protocols/level1/compression_deflate.nim`: zlib and raw deflate in plain Nim, always compiled in (git, PNG, HTTP `deflate`).
 - `src/protocols/level1/compression_zstd.nim`: optional Zstd C binding wrapper.
 - `src/protocols/level1/compression_opus.nim`: optional low-delay Opus audio binding.
 - `src/protocols/deepzip/codec.nim`: DeepZip-style codec.

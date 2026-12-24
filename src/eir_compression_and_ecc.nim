@@ -6,6 +6,7 @@ import ./protocols/level0/types
 import ./protocols/level1/compression_rle
 import ./protocols/level1/compression_document_bw
 import ./protocols/level1/compression_lz4
+import ./protocols/level1/compression_deflate
 import ./protocols/level1/compression_zstd
 import ./protocols/level1/compression_opus
 import ./protocols/level1/http_content_coding
@@ -25,6 +26,7 @@ export types
 export compression_rle
 export compression_document_bw
 export compression_lz4
+export compression_deflate
 export compression_zstd
 export compression_opus
 export http_content_coding

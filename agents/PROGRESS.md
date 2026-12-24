@@ -1,6 +1,13 @@
 # Progress
 
-Commit Message: Take the generic nimble tasks from Nimble-Tasks
+Commit Message: Native zlib and deflate, no C library
+
+2026-12-24: `compression_deflate.nim` (zlibPack, zlibUnpack, deflatePack, deflateUnpack),
+written for Verdandi-VersionControl, whose every object is a zlib stream. The unpacker needs
+a size limit from the caller and says where the stream ended. Compared with zlib 1.3 on 6000
+streams, half of them damaged: no disagreement, also under the address sanitizer. Level 6 on
+1.7 MB of Nim source: 443,494 bytes (zlib 442,212); pack 36 MB/s (zlib 47), unpack 528 MB/s
+(zlib 449).
 
 Features (Planned):
 - Add a SECDED or Reed-Solomon profile for multi-bit error detection.
@@ -19,7 +26,7 @@ Features (Planned):
   TLS encryption`; decoding must occur only after TLS authentication succeeds.
 
 Features (Done):
-- Compression families: RLE, stored/native LZ4, stored/native Zstd, DeepZip, and L-LBVC.
+- Compression families: zlib/deflate (native), RLE, stored/native LZ4, stored/native Zstd, DeepZip, and L-LBVC.
 - ECC families: parity, Hamming(12,8), and LDPC-style bit flipping.
 - Scalar/SIMD compatibility checks and compression + ECC pipeline tests.
 - Cross-platform Nimble commands with debug and release library builds.
